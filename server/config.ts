@@ -1,0 +1,50 @@
+import * as Sentry from '@sentry/node';
+import type { WaitlistAlertConfig } from './types.js';
+
+export const required = (name: string) => {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} must be configured.`);
+  return value;
+};
+
+export function positiveInteger(value: string | undefined, fallback: number) {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+// Shared by the local server and the Vercel function. Returns whether Sentry is on.
+export function initServerSentry(env: NodeJS.ProcessEnv = process.env) {
+  const dsn = env.SENTRY_DSN;
+  if (!dsn) return false;
+  Sentry.init({
+    dsn,
+    environment: env.SENTRY_ENVIRONMENT ?? env.VERCEL_ENV ?? env.NODE_ENV ?? 'development',
+    sendDefaultPii: false,
+    beforeSend(event) {
+      if (event.request) {
+        event.request.data = undefined;
+        event.request.headers = {};
+        event.request.cookies = undefined;
+      }
+      event.user = undefined;
+      return event;
+    },
+    beforeBreadcrumb(breadcrumb) {
+      if (breadcrumb.category === 'http') return null;
+      return breadcrumb;
+    },
+  });
+  return true;
+}
+
+export function waitlistAlertFromEnv(env: NodeJS.ProcessEnv = process.env): WaitlistAlertConfig {
+  return {
+    secret: env.WAITLIST_ALERT_SECRET || undefined,
+    resendApiKey: env.RESEND_API_KEY || undefined,
+    to: env.WAITLIST_ALERT_TO || undefined,
+    from: env.WAITLIST_ALERT_FROM || undefined,
+    inviteFrom: env.WAITLIST_INVITE_FROM || undefined,
+    inviteReplyTo: env.WAITLIST_INVITE_REPLY_TO || undefined,
+    appUrl: env.APP_URL || undefined,
+  };
+}
