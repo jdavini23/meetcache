@@ -63,6 +63,13 @@ The test suite uses mocked Supabase and Gemini responses, so it does not require
   deleting the Supabase Auth user; the existing foreign-key cascades remove
   application data immediately. Provider backups follow their normal
   retention lifecycle.
+- Gemini sees the last 20 messages of a conversation verbatim. Older messages
+  reach it through a rolling summary in `conversation_summaries`: once at least
+  10 messages have fallen out of that window, the API folds them (up to 40 at a
+  time) into the summary after the reply is sent, so it adds no wait for the
+  parent. Parents can read their own summary row; only the API writes it, and it
+  is included in the account export. `/app` loads the latest 50 messages and
+  pages back with "Show earlier messages".
 - Parents review, edit, and remove saved memories from the context panel through
   `GET /api/memories`, `PATCH /api/memories/:id`, and `DELETE /api/memories/:id`.
   Edits and removals run through the `update_child_memory` and
