@@ -24,11 +24,14 @@ function queryResult(data: unknown, error: Error | null = null) {
     select: vi.fn(),
     eq: vi.fn(),
     order: vi.fn(),
+    limit: vi.fn(),
+    lt: vi.fn(),
+    in: vi.fn(),
     maybeSingle: vi.fn(),
     single: vi.fn(),
     then: (onfulfilled, onrejected) => Promise.resolve(result).then(onfulfilled, onrejected),
   };
-  for (const method of ['select', 'eq', 'order']) (query[method] as ReturnType<typeof vi.fn>).mockReturnValue(query);
+  for (const method of ['select', 'eq', 'order', 'limit', 'lt', 'in']) (query[method] as ReturnType<typeof vi.fn>).mockReturnValue(query);
   (query.maybeSingle as ReturnType<typeof vi.fn>).mockResolvedValue(result);
   (query.single as ReturnType<typeof vi.fn>).mockResolvedValue(result);
   return query;
@@ -384,6 +387,72 @@ describe('CacheApp', () => {
     expect(await screen.findByText('Try one calm step.')).toBeInTheDocument();
     expect(screen.getAllByText('What should I try?')).toHaveLength(1);
     expect(screen.queryByText(/didn’t finish replying/)).not.toBeInTheDocument();
+  });
+
+  describe('long conversations', () => {
+    const at = (index: number) => new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString();
+    const message = (index: number) => ({
+      id: `message-${index}`, conversation_id: 'conversation-1', user_id: 'user-1',
+      role: index % 2 ? 'assistant' : 'parent', content: `Message ${index}`, created_at: at(index),
+    });
+
+    it('loads the latest 50 messages and pages back on request', async () => {
+      vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ suggestions: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }))));
+      getSession.mockResolvedValue({ data: { session: { access_token: 'token', user: { id: 'user-1' } } } });
+      const newest = Array.from({ length: 51 }, (_, index) => message(60 - index));
+      const older = Array.from({ length: 10 }, (_, index) => message(9 - index));
+      const messageQueries: ReturnType<typeof queryResult>[] = [];
+      const memoryUseQueries: ReturnType<typeof queryResult>[] = [];
+      from.mockImplementation((table: string) => {
+        if (table === 'child_profiles') return queryResult(savedProfile);
+        if (table === 'conversations') return queryResult({ id: 'conversation-1', child_profile_id: 'profile-1', user_id: 'user-1' });
+        if (table === 'messages') {
+          const query = queryResult(messageQueries.length ? older : newest);
+          messageQueries.push(query);
+          return query;
+        }
+        if (table === 'memory_message_uses') {
+          const query = queryResult([]);
+          memoryUseQueries.push(query);
+          return query;
+        }
+        return queryResult([]);
+      });
+      render(<CacheApp />);
+
+      expect(await screen.findByText('Message 60')).toBeInTheDocument();
+      expect(screen.getByText('Message 11')).toBeInTheDocument();
+      expect(screen.queryByText('Message 10')).not.toBeInTheDocument();
+      expect(messageQueries[0].order).toHaveBeenCalledWith('created_at', { ascending: false });
+      expect(messageQueries[0].limit).toHaveBeenCalledWith(51);
+      expect(memoryUseQueries[0].in).toHaveBeenCalledWith('assistant_message_id', expect.arrayContaining(['message-11', 'message-59']));
+      const shown = screen.getAllByText(/^Message \d+$/).map((element) => element.textContent?.match(/Message \d+/)?.[0]);
+      expect(shown[0]).toBe('Message 11');
+      expect(shown.at(-1)).toBe('Message 60');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Show earlier messages' }));
+
+      expect(await screen.findByText('Message 0')).toBeInTheDocument();
+      expect(messageQueries[1].lt).toHaveBeenCalledWith('created_at', at(11));
+      expect(screen.getAllByText(/^Message \d+$/).map((element) => element.textContent?.match(/Message \d+/)?.[0])[0]).toBe('Message 0');
+      expect(screen.queryByRole('button', { name: 'Show earlier messages' })).not.toBeInTheDocument();
+    });
+
+    it('does not offer earlier messages for a short conversation', async () => {
+      getSession.mockResolvedValue({ data: { session: { access_token: 'token', user: { id: 'user-1' } } } });
+      from.mockImplementation((table: string) => {
+        if (table === 'child_profiles') return queryResult(savedProfile);
+        if (table === 'conversations') return queryResult({ id: 'conversation-1', child_profile_id: 'profile-1', user_id: 'user-1' });
+        if (table === 'messages') return queryResult([message(1), message(0)]);
+        return queryResult([]);
+      });
+      vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ suggestions: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }))));
+      render(<CacheApp />);
+
+      expect(await screen.findByText('Message 1')).toBeInTheDocument();
+      expect(screen.getAllByText(/^Message \d+$/).map((element) => element.textContent?.match(/Message \d+/)?.[0])).toEqual(['Message 0', 'Message 1']);
+      expect(screen.queryByRole('button', { name: 'Show earlier messages' })).not.toBeInTheDocument();
+    });
   });
 
   describe('a reply left unfinished by a reload', () => {

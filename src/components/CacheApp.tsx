@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode, RefObject } from 'react';
 import { AlertCircle, ArrowRight, ChevronDown, ChevronUp, Info, Loader2, Lock, LogOut, Mail, Pencil, Send, Sparkles, X } from 'lucide-react';
 import type { Session } from '@supabase/supabase-js';
@@ -59,6 +59,49 @@ function splitParentNotes(stored: string | null | undefined) {
   const dividerAt = body.indexOf('\n\n');
   if (dividerAt === -1) return { alreadyTried: body, parentNotes: '' };
   return { alreadyTried: body.slice(0, dividerAt), parentNotes: body.slice(dividerAt + 2) };
+}
+
+// Messages loaded per page; older ones load on request.
+const MESSAGE_PAGE_SIZE = 50;
+
+type MemoryUseRow = {
+  assistant_message_id: string;
+  child_memory_id: string | null;
+  memory_type_snapshot: UsedMemory['memory_type'];
+  content_snapshot: string;
+};
+
+// Loads the newest page of messages, or the page just before `before`, oldest first,
+// with the memories each reply used.
+async function fetchMessagePage(conversationId: string, userId: string, before?: string) {
+  let query = supabase.from('messages').select().eq('conversation_id', conversationId);
+  if (before) query = query.lt('created_at', before);
+  const { data, error } = await query.order('created_at', { ascending: false }).limit(MESSAGE_PAGE_SIZE + 1);
+  if (error) return { messages: [] as Message[], hasEarlier: false, error };
+  const rows = (data ?? []) as Message[];
+  const page = rows.slice(0, MESSAGE_PAGE_SIZE)
+    .sort((left, right) => new Date(left.created_at).getTime() - new Date(right.created_at).getTime());
+  const assistantIds = page.filter((message) => message.role === 'assistant').map((message) => message.id);
+  const memoryUsesByMessage: Record<string, UsedMemory[]> = {};
+  if (assistantIds.length) {
+    const { data: memoryUseData } = await supabase.from('memory_message_uses')
+      .select('assistant_message_id, child_memory_id, memory_type_snapshot, content_snapshot')
+      .eq('user_id', userId)
+      .in('assistant_message_id', assistantIds)
+      .order('created_at');
+    for (const use of (memoryUseData ?? []) as MemoryUseRow[]) {
+      (memoryUsesByMessage[use.assistant_message_id] ??= []).push({
+        memory_id: use.child_memory_id,
+        memory_type: use.memory_type_snapshot,
+        content: use.content_snapshot,
+      });
+    }
+  }
+  return {
+    messages: page.map((message) => ({ ...message, used_memories: memoryUsesByMessage[message.id] ?? [] })),
+    hasEarlier: rows.length > MESSAGE_PAGE_SIZE,
+    error: null,
+  };
 }
 
 const CHAT_POLL_INTERVAL_MS = 1_000;
@@ -520,6 +563,11 @@ export default function CacheApp() {
   const isNearLatestRef = useRef(true);
   const messageInputRef = useRef<HTMLTextAreaElement>(null);
   const [hasUnreadMessages, setHasUnreadMessages] = useState(false);
+  const [hasEarlierMessages, setHasEarlierMessages] = useState(false);
+  const [loadingEarlierMessages, setLoadingEarlierMessages] = useState(false);
+  const [earlierMessagesError, setEarlierMessagesError] = useState(false);
+  // Set while older messages are prepended, so the list keeps the parent's place.
+  const prependScrollRef = useRef<{ height: number; top: number } | null>(null);
 
   const closeContext = useCallback(() => setContextOpen(false), []);
   const closeAccount = useCallback(() => {
@@ -664,33 +712,11 @@ export default function CacheApp() {
       activeConversation = createdConversation as Conversation;
     }
     setConversation(activeConversation);
-    const { data: messageData, error: messageError } = await supabase.from('messages').select().eq('conversation_id', activeConversation.id).order('created_at');
-    if (messageError) { setNotice('We could not load earlier messages.'); }
-    const savedMessages = (messageData ?? []) as Message[];
-    const messageIds = new Set(savedMessages.map((savedMessage) => savedMessage.id));
-    const { data: memoryUseData } = await supabase.from('memory_message_uses')
-      .select('assistant_message_id, child_memory_id, memory_type_snapshot, content_snapshot')
-      .eq('user_id', activeSession.user.id)
-      .order('created_at');
-    const memoryUsesByMessage = ((memoryUseData ?? []) as Array<{
-      assistant_message_id: string;
-      child_memory_id: string | null;
-      memory_type_snapshot: UsedMemory['memory_type'];
-      content_snapshot: string;
-    }>).reduce<Record<string, UsedMemory[]>>((grouped, use) => {
-      if (!messageIds.has(use.assistant_message_id)) return grouped;
-      (grouped[use.assistant_message_id] ??= []).push({
-        memory_id: use.child_memory_id,
-        memory_type: use.memory_type_snapshot,
-        content: use.content_snapshot,
-      });
-      return grouped;
-    }, {});
-    const messagesWithMemoryUses = savedMessages.map((savedMessage) => ({
-      ...savedMessage,
-      used_memories: memoryUsesByMessage[savedMessage.id] ?? [],
-    }));
+    const latestPage = await fetchMessagePage(activeConversation.id, activeSession.user.id);
+    if (latestPage.error) { setNotice('We could not load earlier messages.'); }
+    const messagesWithMemoryUses = latestPage.messages;
     setMessages(messagesWithMemoryUses);
+    setHasEarlierMessages(latestPage.hasEarlier);
     void loadMemorySuggestions(activeConversation.id, activeSession.access_token);
     const incompleteMessage = [...messagesWithMemoryUses].reverse().find((message) => message.role === 'parent'
       && message.client_request_id
@@ -742,7 +768,18 @@ export default function CacheApp() {
     return () => listener.subscription.unsubscribe();
   }, []);
 
+  useLayoutEffect(() => {
+    const element = messagesListRef.current;
+    const previous = prependScrollRef.current;
+    if (!element || !previous) return;
+    element.scrollTop = element.scrollHeight - previous.height + previous.top;
+  }, [messages]);
+
   useEffect(() => {
+    if (prependScrollRef.current) {
+      prependScrollRef.current = null;
+      return;
+    }
     if (isNearLatestRef.current) {
       messagesEndRef.current?.scrollIntoView({ block: 'end', behavior: sending && streamingReply === null ? 'smooth' : 'auto' });
     } else if (messages.length > 0) {
@@ -1002,6 +1039,23 @@ export default function CacheApp() {
     messageInputRef.current?.focus();
   };
 
+  const loadEarlierMessages = async () => {
+    const oldest = messages.find((message) => !message.id.startsWith('pending-'));
+    if (!conversation || !session || !oldest || loadingEarlierMessages) return;
+    setLoadingEarlierMessages(true);
+    setEarlierMessagesError(false);
+    const page = await fetchMessagePage(conversation.id, session.user.id, oldest.created_at);
+    setLoadingEarlierMessages(false);
+    if (page.error) { setEarlierMessagesError(true); return; }
+    const element = messagesListRef.current;
+    if (element) prependScrollRef.current = { height: element.scrollHeight, top: element.scrollTop };
+    setMessages((current) => {
+      const loaded = new Set(current.map((message) => message.id));
+      return [...page.messages.filter((message) => !loaded.has(message.id)), ...current];
+    });
+    setHasEarlierMessages(page.hasEarlier);
+  };
+
   const updateMessageScrollPosition = () => {
     const element = messagesListRef.current;
     if (!element) return;
@@ -1080,6 +1134,12 @@ export default function CacheApp() {
             </button>}
           </div>
           <div ref={messagesListRef} onScroll={updateMessageScrollPosition} className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-5 sm:px-7 sm:py-7" aria-live="polite">
+            {hasEarlierMessages && <div className="flex flex-col items-center gap-1.5">
+              <button type="button" onClick={() => void loadEarlierMessages()} disabled={loadingEarlierMessages} className="flex items-center gap-1.5 rounded-full border border-ink/10 bg-white px-3 py-1.5 text-xs font-semibold text-ink/70 transition hover:text-ink disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta">
+                {loadingEarlierMessages ? <><Loader2 className="size-3 animate-spin" /> Loading…</> : <><ChevronUp className="size-3" /> Show earlier messages</>}
+              </button>
+              {earlierMessagesError && <p className="text-xs text-red-800" role="alert">Cache could not load earlier messages. Try again.</p>}
+            </div>}
             {!hasMessages && <div className="max-w-2xl py-2 sm:py-5">
               <p className="max-w-xl text-sm leading-relaxed text-ink/70 sm:text-base">Cache already has what you shared about {profile?.nickname}, so you can start in the middle of things. Say what happened, what you’ve already tried, and what you’d like to feel easier. Rough words are fine.</p>
               <div className="mt-6">
