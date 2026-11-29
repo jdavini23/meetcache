@@ -33,6 +33,12 @@ The test suite uses mocked Supabase and Gemini responses, so it does not require
 
 - `VITE_SUPABASE_*` values are intentionally browser-visible. `SUPABASE_SERVICE_ROLE_KEY` and `GEMINI_API_KEY` must only be available to `server.ts`.
 - `GEMINI_MODEL` defaults to `gemini-3.6-flash`, so the server model can be updated without changing application code.
+- When Gemini is overloaded (429, 500, 503 or 504 before any text arrives),
+  chat retries the primary model twice (after 1s and 2s), then tries
+  `GEMINI_FALLBACK_MODEL` once if it is set, all within the generation timeout.
+  A reply that already started streaming is never restarted. Each retry logs a
+  `chat_generation_retry` event; a final overload returns 503 with a "Cache is
+  very busy" message.
 - Chat generation defaults to 10 attempts per user per 60 seconds. Configure
   `CHAT_RATE_LIMIT_MAX` and `CHAT_RATE_LIMIT_WINDOW_SECONDS` to change that
   durable database-backed limit.
