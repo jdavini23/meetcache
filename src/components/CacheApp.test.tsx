@@ -341,6 +341,51 @@ describe('CacheApp', () => {
     expect(fetch).toHaveBeenCalledWith('/api/chat', expect.objectContaining({ method: 'POST' }));
   });
 
+  it('keeps an in-flight reply going when Supabase refreshes the session', async () => {
+    vi.stubGlobal('crypto', { randomUUID: vi.fn(() => 'f8b67515-5e62-4a65-b7c7-69b7d7c1b471') });
+    let resolveChat!: (response: Response) => void;
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url === '/api/chat') return new Promise<Response>((resolve) => { resolveChat = resolve; });
+      return Promise.resolve(new Response(JSON.stringify({ suggestions: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    }));
+    const session = { access_token: 'token', user: { id: 'user-1' } };
+    getSession.mockResolvedValue({ data: { session } });
+    let authListener!: (event: string, nextSession: unknown) => void;
+    onAuthStateChange.mockImplementation((callback: typeof authListener) => {
+      authListener = callback;
+      return { data: { subscription: { unsubscribe: vi.fn() } } };
+    });
+    const pendingParent = { id: 'parent-1', conversation_id: 'conversation-1', user_id: 'user-1', role: 'parent', content: 'What should I try?', client_request_id: 'f8b67515-5e62-4a65-b7c7-69b7d7c1b471', response_status: 'pending', created_at: '2026-01-01T00:00:00.000Z' };
+    let sent = false;
+    from.mockImplementation((table: string) => {
+      if (table === 'child_profiles') return queryResult(savedProfile);
+      if (table === 'conversations') return queryResult({ id: 'conversation-1', child_profile_id: 'profile-1', user_id: 'user-1' });
+      if (table === 'messages') return queryResult(sent ? [pendingParent] : []);
+      return queryResult([]);
+    });
+    render(<CacheApp />);
+    act(() => authListener('INITIAL_SESSION', session));
+
+    const input = await screen.findByLabelText('Message Cache');
+    fireEvent.change(input, { target: { value: 'What should I try?' } });
+    fireEvent.submit(input.closest('form')!);
+    sent = true;
+    expect(await screen.findByText('Cache is thinking')).toBeInTheDocument();
+
+    act(() => authListener('TOKEN_REFRESHED', { ...session, access_token: 'token-2' }));
+    act(() => authListener('SIGNED_IN', { ...session, access_token: 'token-2' }));
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByText(/didn’t finish replying/)).not.toBeInTheDocument();
+
+    resolveChat(new Response(JSON.stringify({
+      parentMessage: pendingParent,
+      message: { id: 'assistant-2', conversation_id: 'conversation-1', user_id: 'user-1', role: 'assistant', content: 'Try one calm step.', created_at: '2026-01-01T00:00:01.000Z' },
+    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    expect(await screen.findByText('Try one calm step.')).toBeInTheDocument();
+    expect(screen.getAllByText('What should I try?')).toHaveLength(1);
+    expect(screen.queryByText(/didn’t finish replying/)).not.toBeInTheDocument();
+  });
+
   describe('streamed replies', () => {
     const encoder = new TextEncoder();
     const sse = (event: string, data: unknown) => encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);

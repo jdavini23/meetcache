@@ -495,6 +495,7 @@ export default function CacheApp() {
   const [signInResult, setSignInResult] = useState<'idle' | 'sending' | 'sent' | 'invite-only' | 'error'>('idle');
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const loadedUserIdRef = useRef<string | null>(null);
   const [streamingReply, setStreamingReply] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
@@ -701,14 +702,23 @@ export default function CacheApp() {
   };
 
   useEffect(() => {
+    // Supabase re-announces the session on token refreshes and when the tab regains
+    // focus. Reloading the account then would treat an in-flight reply as unfinished
+    // and replace the optimistic message, so load once per signed-in user.
+    const loadAccountOnce = (activeSession: Session) => {
+      if (loadedUserIdRef.current === activeSession.user.id) return;
+      loadedUserIdRef.current = activeSession.user.id;
+      void loadAccount(activeSession);
+    };
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session);
-      if (data.session) void loadAccount(data.session); else setAppState('signed-out');
+      if (data.session) loadAccountOnce(data.session); else setAppState('signed-out');
     });
     const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
-      if (nextSession) void loadAccount(nextSession);
+      if (nextSession) loadAccountOnce(nextSession);
       else {
+        loadedUserIdRef.current = null;
         setProfile(null); setMessages([]); setMemorySuggestions({}); setMemories([]);
         setAppState(accountDeletedRef.current ? 'deleted' : 'signed-out');
       }
