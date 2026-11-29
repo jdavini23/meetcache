@@ -386,6 +386,63 @@ describe('CacheApp', () => {
     expect(screen.queryByText(/didn’t finish replying/)).not.toBeInTheDocument();
   });
 
+  describe('a reply left unfinished by a reload', () => {
+    const requestId = 'f8b67515-5e62-4a65-b7c7-69b7d7c1b471';
+    const savedParent = (overrides: Record<string, unknown>) => ({
+      id: 'parent-1', conversation_id: 'conversation-1', user_id: 'user-1', role: 'parent',
+      content: 'What should I try?', client_request_id: requestId, ...overrides,
+    });
+    const reply = { id: 'assistant-2', conversation_id: 'conversation-1', user_id: 'user-1', role: 'assistant', content: 'Try one calm step.', created_at: new Date().toISOString() };
+
+    function loadWith(parent: Record<string, unknown>) {
+      const chatBodies: Array<{ clientRequestId: string }> = [];
+      vi.stubGlobal('fetch', vi.fn((url: string, options?: RequestInit) => {
+        if (url === '/api/chat') {
+          chatBodies.push(JSON.parse(options?.body as string));
+          return Promise.resolve(new Response(JSON.stringify({ parentMessage: { ...parent, response_status: 'completed' }, message: reply }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+        }
+        return Promise.resolve(new Response(JSON.stringify({ suggestions: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      }));
+      getSession.mockResolvedValue({ data: { session: { access_token: 'token', user: { id: 'user-1' } } } });
+      from.mockImplementation((table: string) => {
+        if (table === 'child_profiles') return queryResult(savedProfile);
+        if (table === 'conversations') return queryResult({ id: 'conversation-1', child_profile_id: 'profile-1', user_id: 'user-1' });
+        if (table === 'messages') return queryResult([parent]);
+        return queryResult([]);
+      });
+      render(<CacheApp />);
+      return chatBodies;
+    }
+
+    it('picks a reply that is still being written back up without asking', async () => {
+      const startedAt = new Date(Date.now() - 20_000).toISOString();
+      const chatBodies = loadWith(savedParent({ response_status: 'pending', created_at: startedAt, processing_started_at: startedAt }));
+
+      expect(await screen.findByText('Try one calm step.')).toBeInTheDocument();
+      expect(chatBodies).toEqual([expect.objectContaining({ clientRequestId: requestId })]);
+      expect(screen.getAllByText('What should I try?')).toHaveLength(1);
+      expect(screen.queryByText(/didn’t finish replying/)).not.toBeInTheDocument();
+    });
+
+    it('asks before retrying a reply that failed', async () => {
+      const chatBodies = loadWith(savedParent({ response_status: 'failed', created_at: new Date().toISOString() }));
+
+      expect(await screen.findByText(/didn’t finish replying/)).toBeInTheDocument();
+      expect(chatBodies).toHaveLength(0);
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      expect(await screen.findByText('Try one calm step.')).toBeInTheDocument();
+      expect(screen.getAllByText('What should I try?')).toHaveLength(1);
+    });
+
+    it('asks before retrying a request that has been pending too long to still be running', async () => {
+      const startedAt = new Date(Date.now() - 10 * 60_000).toISOString();
+      const chatBodies = loadWith(savedParent({ response_status: 'pending', created_at: startedAt, processing_started_at: startedAt }));
+
+      expect(await screen.findByText(/didn’t finish replying/)).toBeInTheDocument();
+      expect(chatBodies).toHaveLength(0);
+    });
+  });
+
   describe('streamed replies', () => {
     const encoder = new TextEncoder();
     const sse = (event: string, data: unknown) => encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);

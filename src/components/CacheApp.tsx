@@ -506,6 +506,7 @@ export default function CacheApp() {
   const [accountNotice, setAccountNotice] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
   const accountDeletedRef = useRef(false);
   const [failedChatRequest, setFailedChatRequest] = useState<FailedChatRequest | null>(null);
+  const [resumeChatRequest, setResumeChatRequest] = useState<FailedChatRequest | null>(null);
   const sendLock = useRef(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesListRef = useRef<HTMLDivElement>(null);
@@ -695,11 +696,26 @@ export default function CacheApp() {
       && message.client_request_id
       && (message.response_status === 'pending' || message.response_status === 'failed'));
     if (incompleteMessage?.client_request_id) {
-      setFailedChatRequest({ content: incompleteMessage.content, clientRequestId: incompleteMessage.client_request_id });
-      setNotice('Cache didn’t finish replying to your last message. Tap Try again. It won’t be sent twice.');
+      const unfinishedRequest = { content: incompleteMessage.content, clientRequestId: incompleteMessage.client_request_id };
+      const startedAt = new Date(incompleteMessage.processing_started_at ?? incompleteMessage.created_at).getTime();
+      // A reply started recently is probably still being written (the page was reloaded
+      // mid-reply), so pick it back up. Re-sending reuses the request ID and is never
+      // sent twice. Failed or long-abandoned replies wait for the parent to retry.
+      if (incompleteMessage.response_status === 'pending' && Date.now() - startedAt < CHAT_REQUEST_TIMEOUT_MS) {
+        setResumeChatRequest(unfinishedRequest);
+      } else {
+        setFailedChatRequest(unfinishedRequest);
+        setNotice('Cache didn’t finish replying to your last message. Tap Try again. It won’t be sent twice.');
+      }
     }
     setAppState('ready');
   };
+
+  useEffect(() => {
+    if (!resumeChatRequest || !session || appState !== 'ready') return;
+    setResumeChatRequest(null);
+    void sendChatMessage(resumeChatRequest.content, resumeChatRequest.clientRequestId, false);
+  }, [resumeChatRequest, session, appState]);
 
   useEffect(() => {
     // Supabase re-announces the session on token refreshes and when the tab regains
@@ -894,9 +910,12 @@ export default function CacheApp() {
         setStreamingReply((current) => (text === null ? null : (current ?? '') + text));
       });
       setMessages((current) => {
-        const pendingMessageIndex = current.findIndex((message) => message.id === pendingMessageId);
-        if (pendingMessageIndex === -1) return [...current, body.parentMessage!, body.message!];
-        return [...current.slice(0, pendingMessageIndex), body.parentMessage!, body.message!, ...current.slice(pendingMessageIndex + 1)];
+        // A retry after a reload finds the saved parent message instead of the optimistic one.
+        const replaced = new Set([pendingMessageId, body.parentMessage!.id, body.message!.id]);
+        const parentIndex = current.findIndex((message) => replaced.has(message.id));
+        const remaining = current.filter((message) => !replaced.has(message.id));
+        if (parentIndex === -1) return [...remaining, body.parentMessage!, body.message!];
+        return [...remaining.slice(0, parentIndex), body.parentMessage!, body.message!, ...remaining.slice(parentIndex)];
       });
       if (body.message?.memory_suggestion_eligible) void requestMemorySuggestions(body.message.id);
       return true;
