@@ -14,6 +14,7 @@ import {
   initServerSentry,
   isContextSummaryRequest,
   parseCoachingResponse,
+  isTransientGeminiError,
   parseMemorySuggestions,
   isSimpleGreeting,
   isStalePendingRequest,
@@ -404,15 +405,15 @@ describe('POST /api/chat', () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     const captureException = vi.mocked(Sentry.captureException);
     captureException.mockClear();
-    const app = createApp(dependencies as never);
+    const app = createApp({ ...dependencies, generationRetryDelaysMs: [] } as never);
 
     try {
       const response = await request(app).post('/api/chat')
         .set('Authorization', 'Bearer secret-auth-token')
         .send({ message: parentMessage.content, clientRequestId: parentMessage.client_request_id });
 
-      expect(response.status).toBe(500);
-      expect(response.body.error).toBe('Cache couldn\u2019t reply just now. Your message is still here. Try again.');
+      expect(response.status).toBe(503);
+      expect(response.body.error).toBe('Cache is very busy right now. Your message is still here. Try again in a minute.');
       const logged = info.mock.calls.map(([line]) => String(line)).find((line) => line.includes('chat_request_failed'));
       expect(logged).toBeTruthy();
       const parsed = JSON.parse(logged as string);
@@ -606,6 +607,123 @@ describe('POST /api/chat model safety classification', () => {
       p_used_memory_ids: [],
     }));
     expect(response.body.message.used_memories).toEqual([]);
+  });
+});
+
+describe('Gemini overload retries', () => {
+  function overloadError() {
+    // The shape production logged for a Gemini overload.
+    const error = new Error('{"error":{"message":"This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.","code":503,"status":"Service Unavailable"}}');
+    error.name = 'ApiError';
+    Object.assign(error, { status: 503 });
+    return error;
+  }
+
+  function retryDependencies(extraQueries: ReturnType<typeof mockQuery>[] = [mockQuery({ data: null, error: null }), mockQuery({ data: null, error: null })]) {
+    return authenticatedDependencies([
+      mockQuery({ data: profile, error: null }),
+      mockQuery({ data: conversation, error: null }),
+      mockQuery({ data: null, error: null }),
+      mockQuery({ data: parentMessage, error: null }),
+      mockQuery({ data: [], error: null }),
+      mockQuery({ data: [approvedMemory], error: null }),
+      ...extraQueries,
+    ]);
+  }
+
+  const reply = { text: JSON.stringify({ safetyCategory: 'none', content: assistantMessage.content, usedMemoryIds: [] }) };
+
+  it('classifies overloads as transient and everything else as final', () => {
+    expect(isTransientGeminiError(overloadError())).toBe(true);
+    expect(isTransientGeminiError(Object.assign(new Error('quota'), { status: 429 }))).toBe(true);
+    expect(isTransientGeminiError({ error: { code: 503, status: 'UNAVAILABLE' } })).toBe(true);
+    expect(isTransientGeminiError(Object.assign(new Error('bad request'), { status: 400 }))).toBe(false);
+    expect(isTransientGeminiError(Object.assign(new Error('This operation was aborted'), { name: 'AbortError' }))).toBe(false);
+    expect(isTransientGeminiError(new Error('Gemini returned an invalid structured response.'))).toBe(false);
+  });
+
+  it('retries the primary model after an overload and saves the reply', async () => {
+    const dependencies = retryDependencies();
+    dependencies.gemini.models.generateContent
+      .mockRejectedValueOnce(overloadError())
+      .mockRejectedValueOnce(overloadError())
+      .mockResolvedValueOnce(reply);
+    const app = createApp({ ...dependencies, generationRetryDelaysMs: [0, 0] } as never);
+
+    const response = await request(app).post('/api/chat')
+      .set('Authorization', 'Bearer token')
+      .send({ message: parentMessage.content, clientRequestId: parentMessage.client_request_id });
+
+    expect(response.status).toBe(200);
+    expect(dependencies.gemini.models.generateContent).toHaveBeenCalledTimes(3);
+    expect(dependencies.gemini.models.generateContent.mock.calls.map(([input]: [{ model: string }]) => input.model)).toEqual(['test-model', 'test-model', 'test-model']);
+  });
+
+  it('falls back to the configured model when the primary stays overloaded', async () => {
+    const dependencies = retryDependencies();
+    dependencies.gemini.models.generateContent
+      .mockRejectedValueOnce(overloadError())
+      .mockRejectedValueOnce(overloadError())
+      .mockResolvedValueOnce(reply);
+    const app = createApp({ ...dependencies, geminiFallbackModel: 'fallback-model', generationRetryDelaysMs: [0] } as never);
+
+    const response = await request(app).post('/api/chat')
+      .set('Authorization', 'Bearer token')
+      .send({ message: parentMessage.content, clientRequestId: parentMessage.client_request_id });
+
+    expect(response.status).toBe(200);
+    expect(dependencies.gemini.models.generateContent.mock.calls.map(([input]: [{ model: string }]) => input.model)).toEqual(['test-model', 'test-model', 'fallback-model']);
+  });
+
+  it('does not retry an error that is not an overload', async () => {
+    const dependencies = retryDependencies([mockQuery({ data: null, error: null })]);
+    dependencies.gemini.models.generateContent.mockRejectedValueOnce(Object.assign(new Error('bad request'), { status: 400 }));
+    const app = createApp({ ...dependencies, geminiFallbackModel: 'fallback-model', generationRetryDelaysMs: [0, 0] } as never);
+
+    const response = await request(app).post('/api/chat')
+      .set('Authorization', 'Bearer token')
+      .send({ message: parentMessage.content, clientRequestId: parentMessage.client_request_id });
+
+    expect(response.status).toBe(500);
+    expect(response.body.error).toBe('Cache couldn’t reply just now. Your message is still here. Try again.');
+    expect(dependencies.gemini.models.generateContent).toHaveBeenCalledTimes(1);
+  });
+
+  it('never restarts a stream that has already produced text', async () => {
+    const failedStatusUpdate = mockQuery({ data: null, error: null });
+    const dependencies = retryDependencies([failedStatusUpdate]);
+    const generateContentStream = vi.fn(() => Promise.resolve((async function* () {
+      yield { text: '{"safetyCategory":"none","content":"Try a' };
+      throw overloadError();
+    })()));
+    const app = createApp({ ...dependencies, gemini: { models: { generateContentStream } }, generationRetryDelaysMs: [0, 0] } as never);
+
+    const response = await request(app).post('/api/chat')
+      .set('Authorization', 'Bearer token')
+      .set('Accept', 'text/event-stream')
+      .send({ message: parentMessage.content, clientRequestId: parentMessage.client_request_id });
+
+    expect(generateContentStream).toHaveBeenCalledTimes(1);
+    expect(response.text).toContain('event: error');
+    expect(response.text).toContain('Cache is very busy right now.');
+    expect(failedStatusUpdate.update).toHaveBeenCalledWith({ response_status: 'failed' });
+  });
+
+  it('retries a stream that failed before producing text', async () => {
+    const dependencies = retryDependencies();
+    const generateContentStream = vi.fn()
+      .mockRejectedValueOnce(overloadError())
+      .mockImplementationOnce(() => Promise.resolve((async function* () { yield reply; })()));
+    const app = createApp({ ...dependencies, gemini: { models: { generateContentStream } }, generationRetryDelaysMs: [0, 0] } as never);
+
+    const response = await request(app).post('/api/chat')
+      .set('Authorization', 'Bearer token')
+      .set('Accept', 'text/event-stream')
+      .send({ message: parentMessage.content, clientRequestId: parentMessage.client_request_id });
+
+    expect(generateContentStream).toHaveBeenCalledTimes(2);
+    expect(response.text).toContain('event: done');
+    expect(response.text).not.toContain('event: error');
   });
 });
 
