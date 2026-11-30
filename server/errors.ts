@@ -61,9 +61,21 @@ export function chatFailureDetails(error: unknown, secrets: string[]): Record<st
   return details;
 }
 
+// Thrown when a Gemini attempt has not started replying in time. An overloaded
+// model can hang for 30 seconds before answering 503, so the attempt is cut
+// short and the next one gets the remaining time.
+export class FirstResponseTimeoutError extends Error {
+  constructor(seconds: number) {
+    super(`Gemini did not start replying within ${seconds} seconds.`);
+    this.name = 'FirstResponseTimeoutError';
+  }
+}
+
 // Gemini answers a temporary overload with 429, 500, 503 or 504. These are worth
-// retrying; anything else (bad request, our own deadline) is not.
+// retrying, as is an attempt that never started replying; anything else (bad
+// request, our own overall deadline) is not.
 export function isTransientGeminiError(error: unknown) {
+  if (error instanceof FirstResponseTimeoutError) return true;
   const record = asRecord(error);
   if (!record || record.name === 'AbortError') return false;
   const nested = asRecord(record.error);

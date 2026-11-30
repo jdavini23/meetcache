@@ -16,7 +16,7 @@ import type { AppDependencies } from './server/types.js';
 // Public surface used by the Vercel function (api/index.ts) and the tests.
 export { initServerSentry, waitlistAlertFromEnv } from './server/config.js';
 export { waitlistAlertEmail, waitlistInviteEmail } from './server/email.js';
-export { isTransientGeminiError } from './server/errors.js';
+export { FirstResponseTimeoutError, isTransientGeminiError } from './server/errors.js';
 export { parseMemorySuggestions } from './server/memory.js';
 export { isContextSummaryRequest, isSimpleGreeting, isStalePendingRequest, isUrgentSafetyConcern, parseCoachingResponse } from './server/coaching.js';
 export { readConversationSummary, summaryPrompt } from './server/summary.js';
@@ -35,6 +35,7 @@ export function createApp({
   // Keep below the Vercel function limit (60s) so a slow reply fails cleanly
   // and is marked failed instead of being killed mid-request.
   generationTimeoutSeconds = 45,
+  firstResponseTimeoutSeconds = 15,
   waitlistAlert = {},
 }: AppDependencies) {
   const context = {
@@ -48,6 +49,7 @@ export function createApp({
     dailyLimitMax,
     staleRequestSeconds,
     generationTimeoutSeconds,
+    firstResponseTimeoutSeconds,
     waitlistAlert,
   };
   const app = express();
@@ -81,6 +83,7 @@ function startServer() {
   const dailyLimitMax = positiveInteger(process.env.CHAT_DAILY_LIMIT_MAX, 100);
   const staleRequestSeconds = positiveInteger(process.env.CHAT_REQUEST_STALE_SECONDS, 90);
   const generationTimeoutSeconds = positiveInteger(process.env.CHAT_GENERATION_TIMEOUT_SECONDS, 45);
+  const firstResponseTimeoutSeconds = positiveInteger(process.env.CHAT_FIRST_RESPONSE_TIMEOUT_SECONDS, 15);
   initServerSentry();
   const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const gemini = new GoogleGenAI({ apiKey: geminiApiKey });
@@ -94,6 +97,7 @@ function startServer() {
     dailyLimitMax,
     staleRequestSeconds,
     generationTimeoutSeconds,
+    firstResponseTimeoutSeconds,
     waitlistAlert: waitlistAlertFromEnv(),
   });
   const port = Number(process.env.PORT ?? 3000);
