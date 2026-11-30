@@ -1,0 +1,399 @@
+import type express from 'express';
+import * as Sentry from '@sentry/node';
+import { ThinkingLevel } from '@google/genai';
+import { formatChildAge } from '../../src/lib/childAge.js';
+import {
+  classifySafetyConcern,
+  hasUnsafeEmergencyDirective,
+  SAFETY_CATEGORIES,
+  unclassifiedUrgentSafetyResponse,
+  urgentSafetyResponse,
+} from '../../src/lib/safety.js';
+import { extractStreamingReply, formatServerSentEvent } from '../../src/lib/chatStream.js';
+import { buildCoachingPrompt, greetingResponse, isContextSummaryRequest, isSimpleGreeting, isStalePendingRequest, parseCoachingResponse, savedContextResponse } from '../coaching.js';
+import { chatFailureDetails, isTransientGeminiError } from '../errors.js';
+import { getAuthenticatedUser, logEvent, sendError, uuidPattern } from '../http.js';
+import { serializeMemoryUses } from '../memory.js';
+import { historyWindowSize, readConversationSummary, refreshConversationSummary as refreshSummary } from '../summary.js';
+import type { AppContext, StoredMemory, StoredMessage, UsedMemory } from '../types.js';
+
+export function registerChatRoutes(app: express.Express, context: AppContext) {
+  const {
+    supabase,
+    gemini,
+    geminiModel,
+    geminiFallbackModel,
+    generationRetryDelaysMs,
+    rateLimitMax,
+    rateLimitWindowSeconds,
+    dailyLimitMax,
+    staleRequestSeconds,
+    generationTimeoutSeconds,
+  } = context;
+  const refreshConversationSummary = (args: Parameters<typeof refreshSummary>[1]) => refreshSummary(context, args);
+
+  async function findChatResponse(conversationId: string, clientRequestId: string) {
+  const { data: parentMessage, error: parentMessageError } = await supabase.from('messages')
+    .select()
+    .eq('conversation_id', conversationId)
+    .eq('role', 'parent')
+    .eq('client_request_id', clientRequestId)
+    .maybeSingle();
+  if (parentMessageError) throw parentMessageError;
+  if (!parentMessage) return null;
+
+  const { data: assistantMessage, error: assistantMessageError } = await supabase.from('messages')
+    .select()
+    .eq('in_reply_to', parentMessage.id)
+    .maybeSingle();
+  if (assistantMessageError) throw assistantMessageError;
+
+  let usedMemories: UsedMemory[] = [];
+  if (assistantMessage) {
+    const { data: memoryUses, error: memoryUsesError } = await supabase.from('memory_message_uses')
+      .select('child_memory_id, memory_type_snapshot, content_snapshot')
+      .eq('assistant_message_id', assistantMessage.id)
+      .order('created_at');
+    if (memoryUsesError) throw memoryUsesError;
+    usedMemories = serializeMemoryUses(memoryUses);
+  }
+
+  return {
+    parentMessage: parentMessage as StoredMessage,
+    assistantMessage: assistantMessage ? { ...assistantMessage, used_memories: usedMemories } as StoredMessage : null,
+  };
+  }
+
+  async function markChatRequest(parentMessageId: string, responseStatus: 'failed' | 'completed') {
+  const { error } = await supabase.from('messages')
+    .update({ response_status: responseStatus })
+    .eq('id', parentMessageId);
+  if (error) throw error;
+  }
+
+  app.post('/api/chat', async (request, response) => {
+  const message = typeof request.body?.message === 'string' ? request.body.message.trim() : '';
+  const clientRequestId = typeof request.body?.clientRequestId === 'string' ? request.body.clientRequestId : '';
+  if (!message || message.length > 4000) return sendError(response, 400, 'Please send a message up to 4,000 characters.');
+  if (!uuidPattern.test(clientRequestId)) {
+    return sendError(response, 400, 'Please refresh Cache and try sending your message again.');
+  }
+
+  const authenticated = await getAuthenticatedUser(request, response, supabase);
+  if (!authenticated) return;
+  const userId = authenticated.user.id;
+  let parentMessage: StoredMessage | null = null;
+  let responseSaved = false;
+  const failureSecrets = [message];
+  const wantsStream = (request.header('accept') ?? '').includes('text/event-stream');
+  let streamStarted = false;
+  const writeStreamEvent = (event: string, data: unknown) => {
+    if (!response.writableEnded) response.write(formatServerSentEvent(event, data));
+  };
+
+  try {
+    const { data: profile, error: profileError } = await supabase.from('child_profiles').select().eq('user_id', userId).single();
+    if (profileError || !profile) return response.status(409).json({ error: 'Complete your child profile before chatting.' });
+    for (const value of [profile.nickname, profile.routines, profile.challenges, profile.parent_notes, profile.pronouns]) {
+      if (typeof value === 'string') failureSecrets.push(value);
+    }
+    const { data: conversation, error: conversationError } = await supabase.from('conversations')
+      .select('*, conversation_summaries(summary, summarized_through)')
+      .eq('user_id', userId).eq('child_profile_id', profile.id).single();
+    if (conversationError || !conversation) return response.status(409).json({ error: 'Your conversation is not ready yet. Please refresh and try again.' });
+    const existingChatResponse = await findChatResponse(conversation.id, clientRequestId);
+    if (existingChatResponse?.assistantMessage) {
+      return response.status(200).json({ parentMessage: existingChatResponse.parentMessage, message: existingChatResponse.assistantMessage });
+    }
+
+    if (existingChatResponse) {
+      const isFailed = existingChatResponse.parentMessage.response_status === 'failed';
+      const isStale = isStalePendingRequest(existingChatResponse.parentMessage, staleRequestSeconds);
+      if (!isFailed && !isStale) return response.status(202).json({ status: 'processing' });
+    }
+
+    const { data: rateLimitAllowed, error: rateLimitError } = await supabase.rpc('consume_chat_rate_limit', {
+      p_user_id: userId,
+      p_max_requests: rateLimitMax,
+      p_window_seconds: rateLimitWindowSeconds,
+    });
+    if (rateLimitError) throw rateLimitError;
+    if (!rateLimitAllowed) {
+      response.setHeader('Retry-After', String(rateLimitWindowSeconds));
+      return response.status(429).json({ error: 'Cache needs a short break.' });
+    }
+
+    const { data: dailyLimitAllowed, error: dailyLimitError } = await supabase.rpc('consume_daily_chat_quota', {
+      p_user_id: userId,
+      p_max_requests: dailyLimitMax,
+    });
+    if (dailyLimitError) throw dailyLimitError;
+    if (!dailyLimitAllowed) {
+      response.setHeader('Retry-After', '3600');
+      return response.status(429).json({ error: 'You’ve reached today’s message limit. Cache will be ready again tomorrow.' });
+    }
+
+    if (existingChatResponse) {
+      const expectedStatus = existingChatResponse.parentMessage.response_status;
+      let reclaimRequest = supabase.from('messages')
+        .update({
+          response_status: 'pending',
+          processing_started_at: new Date().toISOString(),
+        })
+        .eq('id', existingChatResponse.parentMessage.id)
+        .eq('response_status', expectedStatus);
+
+      if (expectedStatus === 'pending') {
+        reclaimRequest = reclaimRequest.lt(
+          'processing_started_at',
+          new Date(Date.now() - staleRequestSeconds * 1000).toISOString(),
+        );
+      }
+
+      const { data: reclaimedParentMessage, error: reclaimError } = await reclaimRequest.select().maybeSingle();
+      if (reclaimError) throw reclaimError;
+      if (!reclaimedParentMessage) return response.status(202).json({ status: 'processing' });
+      parentMessage = reclaimedParentMessage as StoredMessage;
+    }
+
+    if (!parentMessage) {
+      const { data: createdParentMessage, error: parentMessageError } = await supabase.from('messages').insert({
+        conversation_id: conversation.id,
+        user_id: userId,
+        role: 'parent',
+        content: message,
+        client_request_id: clientRequestId,
+        response_status: 'pending',
+        processing_started_at: new Date().toISOString(),
+      }).select().single();
+      if (parentMessageError || !createdParentMessage) {
+        if (parentMessageError?.code === '23505') {
+          const duplicateChatResponse = await findChatResponse(conversation.id, clientRequestId);
+          if (duplicateChatResponse?.assistantMessage) {
+            return response.status(200).json({ parentMessage: duplicateChatResponse.parentMessage, message: duplicateChatResponse.assistantMessage });
+          }
+          return response.status(202).json({ status: 'processing' });
+        }
+        throw parentMessageError ?? new Error('Unable to save the message.');
+      }
+      parentMessage = createdParentMessage as StoredMessage;
+    }
+
+    const { data: priorMessages, error: historyError } = await supabase.from('messages')
+      .select('role, content, created_at')
+      .eq('conversation_id', conversation.id)
+      .neq('id', parentMessage.id)
+      .order('created_at', { ascending: false })
+      .limit(historyWindowSize);
+    if (historyError) throw historyError;
+
+    if (isContextSummaryRequest(message)) {
+      const { data: assistantMessage, error: assistantMessageError } = await supabase.from('messages').insert({
+        conversation_id: conversation.id,
+        user_id: userId,
+        role: 'assistant',
+        content: savedContextResponse(profile),
+        in_reply_to: parentMessage.id,
+      }).select().single();
+      if (assistantMessageError || !assistantMessage) throw assistantMessageError ?? new Error('Unable to save the response.');
+      responseSaved = true;
+      await markChatRequest(parentMessage.id, 'completed');
+      await supabase.from('conversations').update({ updated_at: new Date().toISOString() }).eq('id', conversation.id);
+      return response.status(200).json({ parentMessage, message: assistantMessage });
+    }
+
+    const safetyCategory = classifySafetyConcern(message);
+    if (isSimpleGreeting(message) || safetyCategory !== 'none') {
+      const { data: assistantMessage, error: assistantMessageError } = await supabase.from('messages').insert({
+        conversation_id: conversation.id,
+        user_id: userId,
+        role: 'assistant',
+        content: safetyCategory !== 'none' ? urgentSafetyResponse(safetyCategory) : greetingResponse(profile.nickname),
+        in_reply_to: parentMessage.id,
+      }).select().single();
+      if (assistantMessageError || !assistantMessage) throw assistantMessageError ?? new Error('Unable to save the response.');
+      responseSaved = true;
+      await markChatRequest(parentMessage.id, 'completed');
+      await supabase.from('conversations').update({ updated_at: new Date().toISOString() }).eq('id', conversation.id);
+      if (safetyCategory !== 'none') {
+        logEvent('safety_handoff', response.locals.requestId, { category: safetyCategory });
+        Sentry.captureMessage('safety_handoff', { level: 'info', tags: { category: safetyCategory } });
+      }
+      return response.status(200).json({ parentMessage, message: assistantMessage });
+    }
+
+    const { data: memoryData, error: memoryError } = await supabase.from('child_memories')
+      .select('id, memory_type, content')
+      .eq('child_profile_id', profile.id)
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(12);
+    if (memoryError) throw memoryError;
+    const availableMemories = (memoryData ?? []) as StoredMemory[];
+
+    for (const item of priorMessages ?? []) {
+      if (typeof item.content === 'string') failureSecrets.push(item.content);
+    }
+    for (const memory of availableMemories) failureSecrets.push(memory.content);
+    const historyWindow = [...(priorMessages ?? [])].reverse();
+    const history = historyWindow.map((item) => `${item.role === 'parent' ? 'Parent' : 'Cache'}: ${item.content}`).join('\n');
+    const conversationSummary = readConversationSummary(conversation);
+    if (conversationSummary) failureSecrets.push(conversationSummary.summary);
+    const age = formatChildAge(profile.birth_month, profile.birth_year);
+    const prompt = buildCoachingPrompt({ profile, age, availableMemories, conversationSummary, history, message });
+    failureSecrets.push(prompt, history);
+    const generationDeadline = AbortSignal.timeout(generationTimeoutSeconds * 1000);
+    const generationRequest = {
+      model: geminiModel,
+      contents: prompt,
+      config: {
+        abortSignal: generationDeadline,
+        responseMimeType: 'application/json',
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        responseJsonSchema: {
+          type: 'object',
+          additionalProperties: false,
+          // safetyCategory comes first so a reply is classified before any of it streams.
+          required: ['safetyCategory', 'content', 'usedMemoryIds'],
+          properties: {
+            safetyCategory: { type: 'string', enum: [...SAFETY_CATEGORIES] },
+            content: { type: 'string', minLength: 1, maxLength: 8000 },
+            usedMemoryIds: { type: 'array', items: { type: 'string' }, maxItems: 12 },
+          },
+        },
+      },
+    };
+
+    let generatedText = '';
+    let streamedLength = 0;
+    let holdStream = false;
+    if (wantsStream) {
+      response.status(200);
+      response.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      response.setHeader('Cache-Control', 'no-cache, no-transform');
+      response.setHeader('X-Accel-Buffering', 'no');
+      response.flushHeaders();
+      streamStarted = true;
+    }
+    const generateOnce = async (model: string) => {
+      if (!wantsStream) {
+        const generated = await gemini.models.generateContent({ ...generationRequest, model });
+        generatedText = generated.text ?? '';
+        return;
+      }
+      const chunks = await gemini.models.generateContentStream({ ...generationRequest, model });
+      for await (const chunk of chunks) {
+        generatedText += chunk.text ?? '';
+        if (holdStream) continue;
+        const partial = extractStreamingReply(generatedText);
+        // Stream nothing until the model has classified the message as safe.
+        if (partial.safetyCategory !== 'none') {
+          if (partial.safetyCategory !== undefined) holdStream = true;
+          continue;
+        }
+        if (hasUnsafeEmergencyDirective(partial.content)) {
+          holdStream = true;
+          continue;
+        }
+        if (partial.content.length > streamedLength) {
+          writeStreamEvent('delta', { text: partial.content.slice(streamedLength) });
+          streamedLength = partial.content.length;
+        }
+      }
+    };
+
+    const attemptModels = [
+      ...Array(generationRetryDelaysMs.length + 1).fill(geminiModel) as string[],
+      ...(geminiFallbackModel && geminiFallbackModel !== geminiModel ? [geminiFallbackModel] : []),
+    ];
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await generateOnce(attemptModels[attempt]);
+        break;
+      } catch (error) {
+        // Only retry before Gemini has produced anything, so a parent never sees a reply restart.
+        const canRetry = attempt < attemptModels.length - 1 && !generatedText && !generationDeadline.aborted && isTransientGeminiError(error);
+        if (!canRetry) throw error;
+        const delay = attemptModels[attempt + 1] === geminiModel ? generationRetryDelaysMs[attempt] ?? 0 : 0;
+        logEvent('chat_generation_retry', response.locals.requestId, {
+          attempt: attempt + 1,
+          nextModel: attemptModels[attempt + 1],
+          ...chatFailureDetails(error, failureSecrets),
+        });
+        if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
+        if (generationDeadline.aborted) throw error;
+      }
+    }
+    const parsedResponse = parseCoachingResponse(generatedText.trim(), availableMemories);
+    if (!parsedResponse) throw new Error('Gemini returned an invalid structured response.');
+    const modelSafetyCategory = parsedResponse.safetyCategory;
+    const unsafeDirective = hasUnsafeEmergencyDirective(parsedResponse.content);
+    const safetyReplacement = modelSafetyCategory !== 'none' || unsafeDirective;
+    const assistantContent = modelSafetyCategory !== 'none'
+      ? urgentSafetyResponse(modelSafetyCategory)
+      : unsafeDirective ? unclassifiedUrgentSafetyResponse() : parsedResponse.content;
+    const usedMemories = safetyReplacement ? [] : parsedResponse.usedMemories;
+    if (modelSafetyCategory !== 'none') {
+      // The keyword detector missed this message; the model's classification caught it.
+      logEvent('model_safety_handoff', response.locals.requestId, { category: modelSafetyCategory });
+      Sentry.captureMessage('model_safety_handoff', { level: 'warning', tags: { category: modelSafetyCategory } });
+    } else if (unsafeDirective) {
+      logEvent('generated_response_safety_handoff', response.locals.requestId);
+      Sentry.captureMessage('generated_response_safety_handoff', { level: 'warning' });
+    }
+    const { data: assistantMessage, error: assistantMessageError } = await supabase.rpc('persist_assistant_message_with_memory_uses', {
+      p_conversation_id: conversation.id,
+      p_user_id: userId,
+      p_content: assistantContent,
+      p_in_reply_to: parentMessage.id,
+      p_memory_suggestion_eligible: !safetyReplacement,
+      p_used_memory_ids: usedMemories.flatMap((memory) => memory.memory_id ? [memory.memory_id] : []),
+    });
+    if (assistantMessageError || !assistantMessage) throw assistantMessageError ?? new Error('Unable to save the response.');
+    responseSaved = true;
+    await markChatRequest(parentMessage.id, 'completed');
+    await supabase.from('conversations').update({ updated_at: new Date().toISOString() }).eq('id', conversation.id);
+    const result = { parentMessage, message: { ...assistantMessage, used_memories: usedMemories } };
+    // Only a full window means older messages exist that the summary may need to absorb.
+    const refreshSummary = () => historyWindow.length === historyWindowSize
+      ? refreshConversationSummary({
+        conversationId: conversation.id,
+        userId,
+        nickname: profile.nickname,
+        previous: conversationSummary,
+        windowStartsAt: historyWindow[0].created_at,
+        requestId: response.locals.requestId,
+      })
+      : Promise.resolve();
+    if (streamStarted) {
+      // The saved message is authoritative: it replaces anything streamed so far.
+      writeStreamEvent('done', result);
+      // The browser stops reading at "done", so the summary is refreshed before the
+      // response ends (serverless functions can freeze once it does) without delaying the reply.
+      await refreshSummary();
+      return response.end();
+    }
+    await refreshSummary();
+    return response.status(200).json(result);
+  } catch (error) {
+    if (parentMessage && !responseSaved) {
+      try {
+        await markChatRequest(parentMessage.id, 'failed');
+      } catch {
+        logEvent('chat_failure_status_update_failed', response.locals.requestId);
+      }
+    }
+    Sentry.captureException(error, { tags: { event: 'chat_request_failed', requestId: response.locals.requestId } });
+    logEvent('chat_request_failed', response.locals.requestId, chatFailureDetails(error, failureSecrets));
+    const overloaded = isTransientGeminiError(error);
+    const failureMessage = overloaded
+      ? 'Cache is very busy right now. Your message is still here. Try again in a minute.'
+      : 'Cache couldn’t reply just now. Your message is still here. Try again.';
+    if (streamStarted) {
+      writeStreamEvent('error', { error: failureMessage, requestId: response.locals.requestId });
+      return response.end();
+    }
+    return sendError(response, overloaded ? 503 : 500, failureMessage);
+  }
+  });
+}
