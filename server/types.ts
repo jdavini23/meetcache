@@ -27,6 +27,9 @@ export type AppDependencies = {
   dailyLimitMax?: number;
   staleRequestSeconds?: number;
   generationTimeoutSeconds?: number;
+  // How long one streaming attempt may wait for Gemini's first chunk before it
+  // is abandoned for the next attempt.
+  firstResponseTimeoutSeconds?: number;
   waitlistAlert?: WaitlistAlertConfig;
 };
 

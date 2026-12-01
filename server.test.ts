@@ -14,6 +14,7 @@ import {
   initServerSentry,
   isContextSummaryRequest,
   parseCoachingResponse,
+  FirstResponseTimeoutError,
   isTransientGeminiError,
   readConversationSummary,
   parseMemorySuggestions,
@@ -643,6 +644,7 @@ describe('Gemini overload retries', () => {
     expect(isTransientGeminiError(Object.assign(new Error('bad request'), { status: 400 }))).toBe(false);
     expect(isTransientGeminiError(Object.assign(new Error('This operation was aborted'), { name: 'AbortError' }))).toBe(false);
     expect(isTransientGeminiError(new Error('Gemini returned an invalid structured response.'))).toBe(false);
+    expect(isTransientGeminiError(new FirstResponseTimeoutError(15))).toBe(true);
   });
 
   it('retries the primary model after an overload and saves the reply', async () => {
@@ -727,6 +729,80 @@ describe('Gemini overload retries', () => {
     expect(generateContentStream).toHaveBeenCalledTimes(2);
     expect(response.text).toContain('event: done');
     expect(response.text).not.toContain('event: error');
+  });
+
+  it('abandons a stream that sends nothing in time and moves to the fallback model', async () => {
+    const dependencies = retryDependencies();
+    const hung = (input: { config: { abortSignal: AbortSignal } }) => new Promise((_resolve, reject) => {
+      input.config.abortSignal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+    });
+    const generateContentStream = vi.fn()
+      .mockImplementationOnce(hung)
+      .mockImplementationOnce(() => Promise.resolve((async function* () { yield reply; })()));
+    const app = createApp({
+      ...dependencies,
+      gemini: { models: { generateContentStream } },
+      geminiFallbackModel: 'fallback-model',
+      generationRetryDelaysMs: [0, 0],
+      firstResponseTimeoutSeconds: 0.05,
+    } as never);
+
+    const response = await request(app).post('/api/chat')
+      .set('Authorization', 'Bearer token')
+      .set('Accept', 'text/event-stream')
+      .send({ message: parentMessage.content, clientRequestId: parentMessage.client_request_id });
+
+    expect(generateContentStream.mock.calls.map(([input]: [{ model: string }]) => input.model)).toEqual(['test-model', 'fallback-model']);
+    expect(generateContentStream.mock.calls[0][0].config.abortSignal.aborted).toBe(true);
+    expect(response.text).toContain('event: done');
+  });
+
+  it('retries the primary model after a hung stream when no fallback is set', async () => {
+    const dependencies = retryDependencies();
+    const generateContentStream = vi.fn()
+      .mockImplementationOnce(() => Promise.resolve((async function* () {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        yield reply;
+      })()))
+      .mockImplementationOnce(() => Promise.resolve((async function* () { yield reply; })()));
+    const app = createApp({
+      ...dependencies,
+      gemini: { models: { generateContentStream } },
+      generationRetryDelaysMs: [0, 0],
+      firstResponseTimeoutSeconds: 0.05,
+    } as never);
+
+    const response = await request(app).post('/api/chat')
+      .set('Authorization', 'Bearer token')
+      .set('Accept', 'text/event-stream')
+      .send({ message: parentMessage.content, clientRequestId: parentMessage.client_request_id });
+
+    expect(generateContentStream.mock.calls.map(([input]: [{ model: string }]) => input.model)).toEqual(['test-model', 'test-model']);
+    expect(response.text).toContain('event: done');
+  });
+
+  it('does not cut off a stream that is slow after its first chunk', async () => {
+    const dependencies = retryDependencies();
+    const [opening, rest] = [reply.text.slice(0, 20), reply.text.slice(20)];
+    const generateContentStream = vi.fn(() => Promise.resolve((async function* () {
+      yield { text: opening };
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      yield { text: rest };
+    })()));
+    const app = createApp({
+      ...dependencies,
+      gemini: { models: { generateContentStream } },
+      generationRetryDelaysMs: [0, 0],
+      firstResponseTimeoutSeconds: 0.05,
+    } as never);
+
+    const response = await request(app).post('/api/chat')
+      .set('Authorization', 'Bearer token')
+      .set('Accept', 'text/event-stream')
+      .send({ message: parentMessage.content, clientRequestId: parentMessage.client_request_id });
+
+    expect(generateContentStream).toHaveBeenCalledTimes(1);
+    expect(response.text).toContain('event: done');
   });
 });
 

@@ -34,6 +34,7 @@ const app = createApp({
   dailyLimitMax: positiveInteger(process.env.CHAT_DAILY_LIMIT_MAX, 100),
   staleRequestSeconds: positiveInteger(process.env.CHAT_REQUEST_STALE_SECONDS, 90),
   generationTimeoutSeconds: positiveInteger(process.env.CHAT_GENERATION_TIMEOUT_SECONDS, 45),
+  firstResponseTimeoutSeconds: positiveInteger(process.env.CHAT_FIRST_RESPONSE_TIMEOUT_SECONDS, 15),
   waitlistAlert: waitlistAlertFromEnv(),
 });
 

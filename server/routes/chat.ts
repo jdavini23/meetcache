@@ -11,7 +11,7 @@ import {
 } from '../../src/lib/safety.js';
 import { extractStreamingReply, formatServerSentEvent } from '../../src/lib/chatStream.js';
 import { buildCoachingPrompt, greetingResponse, isContextSummaryRequest, isSimpleGreeting, isStalePendingRequest, parseCoachingResponse, savedContextResponse } from '../coaching.js';
-import { chatFailureDetails, isTransientGeminiError } from '../errors.js';
+import { chatFailureDetails, FirstResponseTimeoutError, isTransientGeminiError } from '../errors.js';
 import { getAuthenticatedUser, logEvent, sendError, uuidPattern } from '../http.js';
 import { serializeMemoryUses } from '../memory.js';
 import { historyWindowSize, readConversationSummary, refreshConversationSummary as refreshSummary } from '../summary.js';
@@ -29,6 +29,7 @@ export function registerChatRoutes(app: express.Express, context: AppContext) {
     dailyLimitMax,
     staleRequestSeconds,
     generationTimeoutSeconds,
+    firstResponseTimeoutSeconds,
   } = context;
   const refreshConversationSummary = (args: Parameters<typeof refreshSummary>[1]) => refreshSummary(context, args);
 
@@ -281,24 +282,51 @@ export function registerChatRoutes(app: express.Express, context: AppContext) {
         generatedText = generated.text ?? '';
         return;
       }
-      const chunks = await gemini.models.generateContentStream({ ...generationRequest, model });
-      for await (const chunk of chunks) {
-        generatedText += chunk.text ?? '';
-        if (holdStream) continue;
-        const partial = extractStreamingReply(generatedText);
-        // Stream nothing until the model has classified the message as safe.
-        if (partial.safetyCategory !== 'none') {
-          if (partial.safetyCategory !== undefined) holdStream = true;
-          continue;
+      // Abandon the attempt if Gemini sends nothing in time; an overloaded model
+      // can hang for most of the deadline before it answers 503.
+      const attemptController = new AbortController();
+      let firstResponseTimer: ReturnType<typeof setTimeout> | undefined;
+      const firstResponseTimeout = new Promise<never>((_resolve, reject) => {
+        firstResponseTimer = setTimeout(() => {
+          // Reject first so the race settles on the timeout, not on the abort it causes.
+          reject(new FirstResponseTimeoutError(firstResponseTimeoutSeconds));
+          attemptController.abort();
+        }, firstResponseTimeoutSeconds * 1000);
+      });
+      const beforeFirstResponse = <T>(promise: Promise<T>) => {
+        promise.catch(() => undefined); // The losing side of the race must not become an unhandled rejection.
+        return Promise.race([promise, firstResponseTimeout]);
+      };
+      try {
+        const chunks = await beforeFirstResponse(gemini.models.generateContentStream({
+          ...generationRequest,
+          model,
+          config: { ...generationRequest.config, abortSignal: AbortSignal.any([generationDeadline, attemptController.signal]) },
+        }));
+        const iterator = chunks[Symbol.asyncIterator]();
+        let next = await beforeFirstResponse(iterator.next());
+        clearTimeout(firstResponseTimer);
+        for (; !next.done; next = await iterator.next()) {
+          const chunk = next.value;
+          generatedText += chunk.text ?? '';
+          if (holdStream) continue;
+          const partial = extractStreamingReply(generatedText);
+          // Stream nothing until the model has classified the message as safe.
+          if (partial.safetyCategory !== 'none') {
+            if (partial.safetyCategory !== undefined) holdStream = true;
+            continue;
+          }
+          if (hasUnsafeEmergencyDirective(partial.content)) {
+            holdStream = true;
+            continue;
+          }
+          if (partial.content.length > streamedLength) {
+            writeStreamEvent('delta', { text: partial.content.slice(streamedLength) });
+            streamedLength = partial.content.length;
+          }
         }
-        if (hasUnsafeEmergencyDirective(partial.content)) {
-          holdStream = true;
-          continue;
-        }
-        if (partial.content.length > streamedLength) {
-          writeStreamEvent('delta', { text: partial.content.slice(streamedLength) });
-          streamedLength = partial.content.length;
-        }
+      } finally {
+        clearTimeout(firstResponseTimer);
       }
     };
 
@@ -314,9 +342,16 @@ export function registerChatRoutes(app: express.Express, context: AppContext) {
         // Only retry before Gemini has produced anything, so a parent never sees a reply restart.
         const canRetry = attempt < attemptModels.length - 1 && !generatedText && !generationDeadline.aborted && isTransientGeminiError(error);
         if (!canRetry) throw error;
-        const delay = attemptModels[attempt + 1] === geminiModel ? generationRetryDelaysMs[attempt] ?? 0 : 0;
+        const failedAttempt = attempt;
+        // A model that hung without replying is likely to hang again, so go
+        // straight to the fallback model when there is one.
+        const fallbackIndex = attemptModels.length - 1;
+        if (error instanceof FirstResponseTimeoutError && attemptModels[fallbackIndex] !== geminiModel && attempt < fallbackIndex - 1) {
+          attempt = fallbackIndex - 1;
+        }
+        const delay = attemptModels[attempt + 1] === geminiModel ? generationRetryDelaysMs[failedAttempt] ?? 0 : 0;
         logEvent('chat_generation_retry', response.locals.requestId, {
-          attempt: attempt + 1,
+          attempt: failedAttempt + 1,
           nextModel: attemptModels[attempt + 1],
           ...chatFailureDetails(error, failureSecrets),
         });

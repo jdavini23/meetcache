@@ -36,6 +36,10 @@ The test suite uses mocked Supabase and Gemini responses, so it does not require
 - When Gemini is overloaded (429, 500, 503 or 504 before any text arrives),
   chat retries the primary model twice (after 1s and 2s), then tries
   `GEMINI_FALLBACK_MODEL` once if it is set, all within the generation timeout.
+  A streaming attempt that sends nothing within
+  `CHAT_FIRST_RESPONSE_TIMEOUT_SECONDS` (default 15) is abandoned, because an
+  overloaded model can hang for about 30 seconds before it answers 503; the
+  next attempt goes straight to the fallback model when one is set.
   A reply that already started streaming is never restarted. Each retry logs a
   `chat_generation_retry` event; a final overload returns 503 with a "Cache is
   very busy" message.
