@@ -1,0 +1,162 @@
+{
+  "domain": "meetcache.com",
+  "posts": [
+    {
+      "id": "01-launch",
+      "title": "Stop re-explaining your kid",
+      "kind": "Cache",
+      "suggestedDay": "Mon Nov 30",
+      "slides": [
+        { "type": "cover", "theme": "dark", "title": "Stop re-explaining your kid to *AI.*", "bubbles": [
+          { "label": "Monday", "text": "“My daughter is 3, bedtime is…”" },
+          { "label": "Wednesday", "text": "“So she’s 3, and bedtime…”" },
+          { "label": "Again", "text": "“She’s 3. We already tried…”" }
+        ] },
+        { "type": "statement", "theme": "dark", "title": "Generic advice is written for the *average* kid.", "sub": "Yours isn’t average.", "body": "The routines, the triggers, what you already tried. That context is what makes advice actually useful." },
+        { "type": "chat", "eyebrow": "Meet Cache", "title": "Parenting guidance that *remembers* what works.", "chips": ["Maya · age 3", "Quiet time skipped this week", "20 min earlier helped Tuesday"], "parent": "Bedtime was rough again. What now?", "reply": "Maya has skipped quiet time this week, and moving bedtime 20 minutes earlier helped on Tuesday. Try that same shift tonight before changing the rest of the routine.", "note": "Illustrative example" },
+        { "type": "list", "eyebrow": "Your call, always", "title": "You decide what it *remembers.*", "items": [
+          { "title": "Nothing saved without your OK", "body": "Cache suggests details worth keeping. You approve, edit, or dismiss." },
+          { "title": "Edit or remove anytime", "body": "See everything it remembers in one place." },
+          { "title": "See when it used something", "body": "Replies show which saved details shaped the advice." }
+        ], "note": "Everyday parenting guidance, not medical or professional care." },
+        { "type": "cta", "quote": "“I’m Joe, a dad of one with another on the way. I built Cache because I was tired of starting over every time I asked for help.”", "title": "Early access is *opening now.*" }
+      ],
+      "captions": {
+        "tiktok": "me explaining my kid to AI for the 40th time 🫠 so I built one that remembers. early access for parents of kids 1–6 → meetcache.com\n\n#parentsoftiktok #toddlersoftiktok #dadsoftiktok #momtok #gentleparenting #parentinghacks",
+        "instagram": "Every time I asked an AI for help with my daughter, I started the same way: her age, the bedtime fight, what we’d already tried. Then the advice was written for some average kid anyway.\n\nSo I built Cache. It’s parenting guidance for kids 1–6 that remembers your child, so the next conversation picks up where you left off. Nothing is saved without your OK.\n\nEarly access is opening now. Link in bio.\n\n#parenting #toddlerlife #dadlife #momlife #gentleparenting #parentingtips",
+        "pinned": "join the waitlist at meetcache.com 🧡 invites go out as spots open"
+      }
+    },
+    {
+      "id": "02-playground",
+      "title": "Leaving the playground",
+      "kind": "Tips",
+      "suggestedDay": "Wed Dec 2",
+      "slides": [
+        { "type": "cover", "theme": "light", "eyebrow": "Toddler transitions", "title": "Leaving the playground without a *meltdown.*", "sub": "5 things to try. Save this for later." },
+        { "type": "tip", "n": 1, "total": 5, "title": "Give a heads-up", "body": "“Two more slides, then shoes.” Change is easier when they can see it coming." },
+        { "type": "tip", "n": 2, "total": 5, "title": "Make time visible", "body": "A sand timer or a phone timer turns “soon” into something they can watch." },
+        { "type": "tip", "n": 3, "total": 5, "title": "Give them a job", "body": "“Can you carry the keys to the car?” Having a role often goes better than a command." },
+        { "type": "tip", "n": 4, "total": 5, "title": "Offer a small choice", "body": "“Hop or tiptoe to the car?” Both answers still mean leaving." },
+        { "type": "tip", "n": 5, "total": 5, "title": "Name the feeling", "body": "“You’re sad to go. You love the swings.” Feeling understood helps them move on." },
+        { "type": "statement", "theme": "dark", "title": "Every kid is *different.*", "body": "Notice which one works for yours, and keep doing it. That’s the detail worth remembering." },
+        { "type": "cta", "title": "Cache remembers *what worked*, so next time starts there." }
+      ],
+      "captions": {
+        "tiktok": "the playground exit is the hardest part of the day 😮‍💨 5 things to try, save this one for the next park trip\n\n#toddlersoftiktok #parentsoftiktok #toddlermeltdown #gentleparenting #momtok #dadsoftiktok",
+        "instagram": "Leaving the playground can be the hardest five minutes of the day. Five things that help a lot of families:\n\n1. Give a heads-up before it’s time\n2. Make time visible with a timer\n3. Give them a job\n4. Offer a small choice\n5. Name the feeling\n\nEvery kid is different, so notice which one works for yours. Save this for the next park trip.\n\nI’m building Cache, parenting help that remembers what works for your kid. Early access link in bio.\n\n#toddlerlife #gentleparenting #parentingtips #toddlermom #dadlife",
+        "pinned": "which one works for your kid? 👇 (waitlist for Cache: meetcache.com)"
+      }
+    },
+    {
+      "id": "03-five-things",
+      "title": "Tell AI these 5 things",
+      "kind": "Tips",
+      "suggestedDay": "Fri Dec 4",
+      "slides": [
+        { "type": "cover", "theme": "dark", "eyebrow": "Save this", "title": "Tell AI these 5 things before you ask for *parenting help.*" },
+        { "type": "tip", "n": 1, "total": 5, "title": "Their age, in months", "body": "If they’re under 3, use months. A 20-month-old and a 34-month-old need very different ideas." },
+        { "type": "tip", "n": 2, "total": 5, "title": "What a normal day looks like", "body": "Wake-up, naps, meals, daycare, bedtime. Timing explains a lot." },
+        { "type": "tip", "n": 3, "total": 5, "title": "What happened right before", "body": "Hungry? Tired? Just got picked up? The trigger is often the key." },
+        { "type": "tip", "n": 4, "total": 5, "title": "What you’ve already tried", "body": "And how it went. Otherwise you get the same three suggestions again." },
+        { "type": "tip", "n": 5, "total": 5, "title": "What you want to feel easier", "body": "Fewer bedtime battles? Calmer drop-offs? Say the goal out loud." },
+        { "type": "cta", "title": "Or use one that *remembers* all five.", "body": "Cache keeps your child’s context between conversations, so you explain once." }
+      ],
+      "captions": {
+        "tiktok": "the answer you get is only as good as what you tell it. save this before your next 9pm “why won’t my toddler sleep” search 😅\n\n#parentsoftiktok #toddlersoftiktok #parentinghacks #momtok #dadsoftiktok #aitips",
+        "instagram": "If you ask an AI for parenting help, these five details change the answer the most:\n\n1. Their age, in months if under 3\n2. What a normal day looks like\n3. What happened right before\n4. What you’ve already tried\n5. What you want to feel easier\n\nSave this for next time. Or, if you’d rather not type it all again, Cache remembers it for you. Early access link in bio.\n\n#parentingtips #toddlerlife #momlife #dadlife #parenting",
+        "pinned": "Cache remembers these so you don’t have to: meetcache.com"
+      }
+    },
+    {
+      "id": "04-what-it-knows",
+      "title": "What it knows about your kid",
+      "kind": "Cache",
+      "suggestedDay": "Mon Dec 7",
+      "slides": [
+        { "type": "cover", "theme": "light", "eyebrow": "Fair question", "title": "What does an AI parenting app *know* about your kid?" },
+        { "type": "list", "eyebrow": "With Cache", "title": "Only what you *choose.*", "items": [
+          { "title": "You approve every saved detail", "body": "Cache suggests things worth remembering. Nothing is saved until you say so." },
+          { "title": "Edit or remove anything", "body": "Everything it remembers lives in one list you control." },
+          { "title": "See when it’s used", "body": "Replies show which saved details shaped the advice." }
+        ] },
+        { "type": "statement", "theme": "dark", "title": "No *diagnoses.*", "body": "Cache won’t save medical details or diagnoses as memories, and it won’t guess at labels for your kid." },
+        { "type": "list", "eyebrow": "Your data", "title": "And you can leave *anytime.*", "items": [
+          { "title": "Download everything", "body": "Export your saved context and chat history." },
+          { "title": "Delete your account", "body": "Removes your account and your child’s data." }
+        ], "note": "Everyday parenting guidance, not medical or professional care." },
+        { "type": "cta", "title": "Built by a parent who wanted *the same.*" }
+      ],
+      "captions": {
+        "tiktok": "you should ask this about any app you tell about your kid. here’s our answer 👇\n\n#parentsoftiktok #momtok #dadsoftiktok #privacy #parentingtips",
+        "instagram": "Before you tell any app about your kid, it’s fair to ask what it keeps.\n\nWith Cache: only what you approve. You can see, edit, or remove anything it remembers, download all your data, or delete your account. It won’t save diagnoses or medical details, and it won’t guess at labels.\n\nEarly access link in bio.\n\n#parenting #privacy #momlife #dadlife #parentingtips",
+        "pinned": "questions about privacy? ask here. waitlist: meetcache.com"
+      }
+    },
+    {
+      "id": "05-bedtime",
+      "title": "Bedtime battles",
+      "kind": "Tips",
+      "suggestedDay": "Wed Dec 9",
+      "slides": [
+        { "type": "cover", "theme": "dark", "eyebrow": "Bedtime", "title": "Bedtime is a *battle* again?", "sub": "5 things to try first." },
+        { "type": "tip", "n": 1, "total": 5, "title": "Same steps, same order", "body": "Bath, pajamas, teeth, two books, lights out. Predictable is calming." },
+        { "type": "tip", "n": 2, "total": 5, "title": "Show the routine", "body": "A simple picture chart lets them check what’s next instead of arguing about it." },
+        { "type": "tip", "n": 3, "total": 5, "title": "Watch for overtired", "body": "Fighting sleep can mean bedtime is too late. Try 15 to 20 minutes earlier for a few nights." },
+        { "type": "tip", "n": 4, "total": 5, "title": "Choices inside the routine", "body": "“Dino pajamas or star pajamas?” They get some control. Bedtime still happens." },
+        { "type": "tip", "n": 5, "total": 5, "title": "Keep the end connected", "body": "A few calm minutes of one-on-one time can make saying goodnight easier." },
+        { "type": "statement", "theme": "light", "title": "Track what *changes.*", "body": "Which nights went well? What was different? The pattern is usually there.", "note": "Ongoing sleep worries? Check in with your pediatrician." },
+        { "type": "cta", "title": "Cache remembers *what helped* last time." }
+      ],
+      "captions": {
+        "tiktok": "bedtime turned into a 90 minute negotiation? 5 things to try before you change everything\n\n#toddlersleep #bedtimeroutine #toddlersoftiktok #parentsoftiktok #momtok #gentleparenting",
+        "instagram": "When bedtime turns into a battle, try these before changing everything:\n\n1. Same steps, same order\n2. Show the routine with a picture chart\n3. Watch for overtired: try 15 to 20 minutes earlier\n4. Offer choices inside the routine\n5. Keep the end connected\n\nThen notice which nights go well. If sleep worries keep going, check in with your pediatrician.\n\nCache remembers what helped, so you’re not starting over. Early access link in bio.\n\n#bedtimeroutine #toddlersleep #parentingtips #toddlerlife #gentleparenting",
+        "pinned": "what’s your bedtime sticking point? 👇 (Cache waitlist: meetcache.com)"
+      }
+    },
+    {
+      "id": "06-what-worked",
+      "title": "Start a what-worked list",
+      "kind": "Tips",
+      "suggestedDay": "Fri Dec 11",
+      "slides": [
+        { "type": "cover", "theme": "light", "eyebrow": "Try this", "title": "Start a *“what worked”* list for your kid." },
+        { "type": "statement", "theme": "dark", "title": "You’ll *forget.*", "sub": "Everyone does.", "body": "Three weeks from now, you won’t remember which bedtime trick actually helped." },
+        { "type": "list", "eyebrow": "Keep it simple", "title": "Write down *three things.*", "items": [
+          { "title": "What happened", "body": "Meltdown leaving daycare." },
+          { "title": "What you tried", "body": "A snack in the car seat." },
+          { "title": "Did it help?", "body": "Yes. Calm by the first stoplight." }
+        ], "note": "Example entry" },
+        { "type": "statement", "theme": "light", "title": "Patterns show up *fast.*", "body": "“Always hungry at pickup” is something you can plan for." },
+        { "type": "cta", "title": "Cache keeps this list *for you.*", "body": "And uses it when you ask for help." }
+      ],
+      "captions": {
+        "tiktok": "a tiny habit that makes parenting easier: a note on your phone 📝 three lines, every time something works\n\n#parentsoftiktok #toddlersoftiktok #parentinghacks #momtok #dadsoftiktok",
+        "instagram": "A small habit that pays off: a “what worked” list for your kid. Every time something helps, write down what happened, what you tried, and whether it helped. Patterns show up faster than you’d think.\n\nCache keeps this list for you and uses it when you ask for help. Early access link in bio.\n\n#parentingtips #toddlerlife #momlife #dadlife #parenting",
+        "pinned": "or let Cache keep the list: meetcache.com"
+      }
+    },
+    {
+      "id": "07-help-me-decide",
+      "title": "What should it remember?",
+      "kind": "Founder",
+      "suggestedDay": "Mon Dec 14",
+      "slides": [
+        { "type": "cover", "theme": "dark", "eyebrow": "Building in public", "title": "I’m building a parenting app as a dad. *Help me decide* what it remembers." },
+        { "type": "statement", "theme": "light", "title": "Hi, I’m *Joe.*", "body": "Dad of one, another on the way. Cache remembers details about your kid so you don’t start over every time you ask for help." },
+        { "type": "list", "eyebrow": "Today it can remember", "title": "Details like *these.*", "items": [
+          { "title": "Routines", "body": "Naps, meals, daycare, bedtime." },
+          { "title": "What helps, and what makes it harder", "body": "The tricks that work and the triggers to avoid." },
+          { "title": "How you like advice", "body": "Short and practical, or the reasoning too." }
+        ] },
+        { "type": "statement", "theme": "dark", "title": "What would *you* want it to remember?", "body": "Tell me in the comments. I read every one." },
+        { "type": "cta", "title": "Want early access?" }
+      ],
+      "captions": {
+        "tiktok": "dad building a parenting app here 👋 what would you want it to remember about your kid? I’m reading every comment\n\n#dadsoftiktok #parentsoftiktok #buildinpublic #momtok #startup",
+        "instagram": "I’m Joe, a dad building Cache: parenting help that remembers your kid so you don’t start over every time.\n\nToday it can remember things like routines, what helps, what makes things harder, and how you like advice. What would you want it to remember? Tell me in the comments, I read every one.\n\nEarly access link in bio.\n\n#dadlife #buildinpublic #parenting #momlife #startup",
+        "pinned": "early access waitlist: meetcache.com"
+      }
+    }
+  ]
+}
