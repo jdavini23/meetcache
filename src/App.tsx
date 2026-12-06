@@ -5,6 +5,7 @@ import HowItWorks from './components/HowItWorks';
 import GeneralAIComparison from './components/GeneralAIComparison';
 import TrustSafety from './components/TrustSafety';
 import FounderNote from './components/FounderNote';
+import CareGuide from './components/CareGuide';
 import FinalCTA from './components/FinalCTA';
 import Footer from './components/Footer';
 import CacheApp from './components/CacheApp';
@@ -34,9 +35,10 @@ export default function App() {
       {/* Main Content Sections */}
       <main className="flex-1">
         <Hero />
+        <GeneralAIComparison />
         <ProductExample />
         <HowItWorks />
-        <GeneralAIComparison />
+        <CareGuide />
         <TrustSafety />
         <FounderNote />
         <FinalCTA />

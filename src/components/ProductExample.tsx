@@ -24,7 +24,7 @@ export default function ProductExample() {
             See what remembering changes.
           </h2>
           <p className="font-sans text-base text-ink/80 leading-relaxed">
-            Ask about what is happening now. Cache can connect it to what you've told it before.
+            Ask about what's happening now. Cache connects it to what either of you told it before.
           </p>
         </motion.div>
 
@@ -37,7 +37,7 @@ export default function ProductExample() {
           aria-label="Illustrative conversation with Cache"
         >
           <div className="flex flex-wrap gap-2 pb-4 border-b border-ink/10" aria-label="Context Cache remembers in this example">
-            {['Maya · age 3', 'Quiet time skipped this week', '20 minutes earlier helped Tuesday'].map((detail) => (
+            {['Maya · age 3', 'Quiet time skipped this week', 'Sam: 20 minutes earlier helped Tuesday'].map((detail) => (
               <span
                 key={detail}
                 className="rounded-full border border-sage/15 bg-sage/10 px-3 py-1.5 text-[11px] font-medium text-sage"
@@ -66,7 +66,7 @@ export default function ProductExample() {
             <div className="flex-1 bg-sage/10 rounded-2xl rounded-tl-sm px-5 py-4 border border-sage/15">
               <p className="text-[10px] uppercase tracking-widest font-bold text-sage mb-2">Cache</p>
               <p className="font-sans text-sm sm:text-base text-ink/85 leading-relaxed">
-                Maya has skipped quiet time this week, and moving bedtime 20 minutes earlier helped on Tuesday. Try that same shift tonight before changing the rest of the routine.
+                Maya has skipped quiet time this week, and Sam noted that moving bedtime 20 minutes earlier helped on Tuesday. Try the same shift tonight, and keep it the same whichever of you does bedtime, before you change anything else.
               </p>
             </div>
           </div>
