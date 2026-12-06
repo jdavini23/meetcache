@@ -156,6 +156,41 @@ describe('WaitlistForm', () => {
 
     expect(await screen.findByText('Thanks, that helps.')).toBeInTheDocument();
   });
+
+  it('asks the partner question after a use case and saves both answers', async () => {
+    const user = userEvent.setup();
+    insert.mockResolvedValue({ error: null });
+    render(<WaitlistForm idPrefix="test" />);
+
+    await user.type(screen.getByPlaceholderText('your@email.com'), 'Parent@Example.com');
+    await user.click(screen.getByRole('button', { name: /get early access/i }));
+    await user.click(await screen.findByRole('button', { name: 'Getting on the same page with my partner' }));
+
+    expect(from).toHaveBeenCalledWith('waitlist_use_case_submissions');
+    expect(insert).toHaveBeenCalledWith({ email: 'parent@example.com', use_case_signal: 'partner_same_page' });
+    expect(await screen.findByText('Would your partner use Cache with you?')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Maybe' }));
+
+    expect(from).toHaveBeenCalledWith('waitlist_partner_submissions');
+    expect(insert).toHaveBeenCalledWith({ email: 'parent@example.com', partner_signal: 'maybe' });
+    expect(await screen.findByText('Thanks, that helps.')).toBeInTheDocument();
+  });
+
+  it('lets the partner question be skipped', async () => {
+    const user = userEvent.setup();
+    insert.mockResolvedValue({ error: null });
+    render(<WaitlistForm idPrefix="test" />);
+
+    await user.type(screen.getByPlaceholderText('your@email.com'), 'parent@example.com');
+    await user.click(screen.getByRole('button', { name: /get early access/i }));
+    await user.click(await screen.findByRole('button', { name: 'Sleep and bedtime' }));
+    await screen.findByText('Would your partner use Cache with you?');
+    await user.click(screen.getByRole('button', { name: /skip question/i }));
+
+    expect(await screen.findByText('Thanks, that helps.')).toBeInTheDocument();
+    expect(from).not.toHaveBeenCalledWith('waitlist_partner_submissions');
+  });
 });
 
 describe('waitlist attribution helpers', () => {

@@ -53,7 +53,7 @@ export default function WaitlistForm({
   const [errorMessage, setErrorMessage] = useState('');
   
   // Early-interest survey state
-  const [useCaseSurveyStatus, setUseCaseSurveyStatus] = useState<'idle' | 'submitting' | 'done'>('idle');
+  const [useCaseSurveyStatus, setUseCaseSurveyStatus] = useState<'idle' | 'submitting' | 'partner' | 'done'>('idle');
 
   const validateEmail = (val: string) => {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val.trim());
@@ -119,11 +119,11 @@ export default function WaitlistForm({
     }
   };
 
-  const saveUseCaseFallback = (useCase: string) => {
+  const saveSurveyFallback = (key: string, value: string) => {
     try {
-      localStorage.setItem(`cache_waitlist_use_case_signal:${submittedEmail.toLowerCase()}`, useCase);
+      localStorage.setItem(`cache_waitlist_${key}:${submittedEmail.toLowerCase()}`, value);
     } catch (err) {
-      console.warn('Local use-case survey fallback skipped:', err);
+      console.warn('Local survey fallback skipped:', err);
     }
   };
 
@@ -139,23 +139,59 @@ export default function WaitlistForm({
         });
 
       if (error) {
-        saveUseCaseFallback(useCase);
+        saveSurveyFallback('use_case_signal', useCase);
         console.warn('Database use_case_signal update skipped:', error.message);
       }
     } catch (err) {
-      saveUseCaseFallback(useCase);
+      saveSurveyFallback('use_case_signal', useCase);
       console.warn('Unexpected use-case survey error skipped:', err);
+    } finally {
+      setUseCaseSurveyStatus('partner');
+    }
+  };
+
+  const handlePartnerSelect = async (partnerSignal: string) => {
+    setUseCaseSurveyStatus('submitting');
+
+    try {
+      const { error } = await supabase
+        .from('waitlist_partner_submissions')
+        .insert({
+          email: submittedEmail.toLowerCase(),
+          partner_signal: partnerSignal
+        });
+
+      if (error) {
+        saveSurveyFallback('partner_signal', partnerSignal);
+        console.warn('Database partner_signal update skipped:', error.message);
+      }
+    } catch (err) {
+      saveSurveyFallback('partner_signal', partnerSignal);
+      console.warn('Unexpected partner survey error skipped:', err);
     } finally {
       setUseCaseSurveyStatus('done');
     }
   };
 
   const useCases = [
+    { value: 'partner_same_page', label: 'Getting on the same page with my partner' },
     { value: 'sleep_bedtime', label: 'Sleep and bedtime' },
     { value: 'behavior_emotions', label: 'Behavior and big emotions' },
     { value: 'routines_transitions', label: 'Routines and transitions' },
     { value: 'something_else', label: 'Something else' }
   ];
+  const partnerOptions = [
+    { value: 'yes', label: 'Yes' },
+    { value: 'maybe', label: 'Maybe' },
+    { value: 'no', label: 'Probably not' },
+    { value: 'solo', label: "I'm parenting solo" }
+  ];
+  const isPartnerStep = useCaseSurveyStatus === 'partner';
+  const surveyQuestion = isPartnerStep
+    ? 'Would your partner use Cache with you?'
+    : "What would you want Cache's help with first?";
+  const surveyOptions = isPartnerStep ? partnerOptions : useCases;
+  const handleSurveySelect = isPartnerStep ? handlePartnerSelect : handleUseCaseSelect;
   const resolvedHeading = heading === undefined
     ? (isDarkTheme ? null : 'Save your spot')
     : heading;
@@ -283,25 +319,26 @@ export default function WaitlistForm({
 
             <div>
               <p className="text-xs uppercase tracking-widest font-bold text-terracotta mb-2">
-                A question while you wait
+                {isPartnerStep ? 'One more question' : 'A question while you wait'}
               </p>
               <h5 className="font-serif text-[17px] font-bold leading-snug mb-4">
-                What would you want Cache's help with first?
+                {surveyQuestion}
               </h5>
               
               <div className="grid grid-cols-2 gap-2">
-                {useCases.map((useCase) => (
+                {surveyOptions.map((option) => (
                   <button
-                    key={useCase.value}
-                    onClick={() => handleUseCaseSelect(useCase.value)}
+                    key={option.value}
+                    onClick={() => handleSurveySelect(option.value)}
                     disabled={useCaseSurveyStatus === 'submitting'}
                     className={`px-3 py-2.5 rounded-xl text-xs font-medium border text-center cursor-pointer transition-all duration-200 active:scale-[0.97]
+                      ${option.value === 'partner_same_page' ? 'col-span-2' : ''}
                       ${isDarkTheme
                         ? 'bg-cream/5 border-cream/10 text-cream/90 hover:bg-cream/10 hover:border-cream/20'
                         : 'bg-cream border-transparent text-ink/90 hover:bg-cream/70'
                       }`}
                   >
-                    {useCase.label}
+                    {option.label}
                   </button>
                 ))}
               </div>
