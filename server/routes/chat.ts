@@ -12,6 +12,7 @@ import {
 import { extractStreamingReply, formatServerSentEvent } from '../../src/lib/chatStream.js';
 import { buildCoachingPrompt, greetingResponse, isContextSummaryRequest, isSimpleGreeting, isStalePendingRequest, parseCoachingResponse, savedContextResponse } from '../coaching.js';
 import { chatFailureDetails, FirstResponseTimeoutError, isTransientGeminiError } from '../errors.js';
+import { findHouseholdId } from '../household.js';
 import { getAuthenticatedUser, logEvent, sendError, uuidPattern } from '../http.js';
 import { serializeMemoryUses } from '../memory.js';
 import { historyWindowSize, readConversationSummary, refreshConversationSummary as refreshSummary } from '../summary.js';
@@ -93,7 +94,10 @@ export function registerChatRoutes(app: express.Express, context: AppContext) {
   };
 
   try {
-    const { data: profile, error: profileError } = await supabase.from('child_profiles').select().eq('user_id', userId).single();
+    const householdId = await findHouseholdId(supabase, userId);
+    const { data: profile, error: profileError } = householdId
+      ? await supabase.from('child_profiles').select().eq('household_id', householdId).single()
+      : { data: null, error: null };
     if (profileError || !profile) return response.status(409).json({ error: 'Complete your child profile before chatting.' });
     for (const value of [profile.nickname, profile.routines, profile.challenges, profile.parent_notes, profile.pronouns]) {
       if (typeof value === 'string') failureSecrets.push(value);
@@ -226,7 +230,6 @@ export function registerChatRoutes(app: express.Express, context: AppContext) {
     const { data: memoryData, error: memoryError } = await supabase.from('child_memories')
       .select('id, memory_type, content')
       .eq('child_profile_id', profile.id)
-      .eq('user_id', userId)
       .order('created_at', { ascending: false })
       .limit(12);
     if (memoryError) throw memoryError;

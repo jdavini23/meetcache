@@ -4,9 +4,10 @@ import { AlertCircle, ArrowRight, ChevronDown, ChevronUp, Info, Loader2, Lock, L
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import { formatChildAge, isChildAgeSupported } from '../lib/childAge';
-import type { ChildMemory, ChildProfile, Conversation, MemorySuggestion, Message, UsedMemory } from '../lib/types';
+import type { ChildMemory, ChildProfile, Conversation, Household, MemorySuggestion, Message, UsedMemory } from '../lib/types';
 import ChatMarkdown from './ChatMarkdown';
 import { parseServerSentEvents } from '../lib/chatStream';
+import FamilyPanel, { type InviteResult } from './FamilyPanel';
 import MemoryManager from './MemoryManager';
 import WaitlistForm from './WaitlistForm';
 
@@ -441,7 +442,7 @@ function AccountPanel({ exporting, deleting, deleteConfirmation, onExport, onDel
     <button type="button" onClick={onExport} disabled={exporting || deleting} className="app-button mt-6">{exporting ? <Loader2 className="size-4 animate-spin" /> : null}{exporting ? 'Preparing download…' : 'Download my data'}</button>
     <div className="mt-8 border-t border-red-700/20 pt-6">
       <h3 className="font-serif text-xl text-red-800">Delete account</h3>
-      <p className="mt-2 text-sm leading-relaxed text-ink/70">This immediately removes your Cache account, saved child context, and conversation history. Provider backups follow their normal retention lifecycle.</p>
+      <p className="mt-2 text-sm leading-relaxed text-ink/70">This immediately removes your Cache account, saved child context, and conversation history. If you share Cache with a partner, your child’s profile and saved memories stay with them. Provider backups follow their normal retention lifecycle.</p>
       <label className="mt-4 block text-sm font-medium text-ink" htmlFor="delete-confirmation">Type DELETE to confirm<input id="delete-confirmation" className="app-input mt-2" value={deleteConfirmation} onChange={(event) => onDeleteConfirmationChange(event.target.value)} autoComplete="off" /></label>
       <button type="button" onClick={onDelete} disabled={deleting || deleteConfirmation !== 'DELETE'} className="mt-4 rounded-xl bg-red-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50">{deleting ? 'Deleting account…' : 'Delete my account and data'}</button>
     </div>
@@ -512,6 +513,30 @@ interface SuggestionResolveError {
 const DEFAULT_MEMORY_LIMIT = 12;
 
 // The Supabase "Before User Created" hook rejects emails that are not approved on the waitlist.
+const PARTNER_INVITE_STORAGE_KEY = 'cache-partner-invite';
+
+// A partner invite link opens /app?invite=<token>. The token is kept in this browser
+// across the email sign-in (the magic link opens /app without it) and removed from the
+// address bar so it is not shared or recorded.
+export function capturePartnerInvite() {
+  try {
+    const url = new URL(window.location.href);
+    const token = url.searchParams.get('invite');
+    if (token) {
+      window.localStorage.setItem(PARTNER_INVITE_STORAGE_KEY, token.slice(0, 100));
+      url.searchParams.delete('invite');
+      window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+    return window.localStorage.getItem(PARTNER_INVITE_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function clearPartnerInvite() {
+  try { window.localStorage.removeItem(PARTNER_INVITE_STORAGE_KEY); } catch { /* storage unavailable */ }
+}
+
 export function isInviteOnlyError(error: { status?: number; message?: string }) {
   return error.status === 403 || /invite-only/i.test(error.message ?? '');
 }
@@ -535,6 +560,12 @@ export default function CacheApp() {
     try { return new URLSearchParams(window.location.search).get('email')?.trim().slice(0, 320) ?? ''; } catch { return ''; }
   });
   const [notice, setNotice] = useState('');
+  const [pendingInvite] = useState(() => capturePartnerInvite());
+  const [household, setHousehold] = useState<Household | null>(null);
+  const [householdLoading, setHouseholdLoading] = useState(false);
+  const [householdError, setHouseholdError] = useState('');
+  const [inviteChoice, setInviteChoice] = useState<{ token: string; message: string } | null>(null);
+  const [familyNotice, setFamilyNotice] = useState<{ tone: 'success' | 'error'; message: string } | null>(null);
   const [signInResult, setSignInResult] = useState<'idle' | 'sending' | 'sent' | 'invite-only' | 'error'>('idle');
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -634,6 +665,98 @@ export default function CacheApp() {
     }
   };
 
+  const loadHousehold = async (accessToken: string) => {
+    setHouseholdLoading(true);
+    setHouseholdError('');
+    try {
+      const response = await fetch('/api/household', { headers: { Authorization: `Bearer ${accessToken}` } });
+      if (!response.ok) throw new Error('Cache could not load your family right now.');
+      const body = await response.json() as { household?: Household | null };
+      setHousehold(body.household ?? null);
+    } catch {
+      setHouseholdError('Cache could not load your family right now.');
+    } finally {
+      setHouseholdLoading(false);
+    }
+  };
+
+  const invitePartner = async (partnerEmail: string): Promise<InviteResult> => {
+    if (!session) return { error: 'Please sign in again to invite your partner.' };
+    try {
+      const response = await fetch('/api/household/invites', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({ email: partnerEmail }),
+      });
+      if (!response.ok) return { error: (await readError(response, 'Cache could not send the invite right now.')).message };
+      const body = await response.json() as { invite: Household['invite']; inviteUrl: string; emailSent: boolean };
+      setHousehold((current) => current ? { ...current, invite: body.invite } : current);
+      return { inviteUrl: body.inviteUrl, emailSent: body.emailSent };
+    } catch {
+      return { error: 'Cache could not send the invite right now.' };
+    }
+  };
+
+  const cancelPartnerInvite = async () => {
+    if (!session) return 'Please sign in again to cancel the invite.';
+    try {
+      const response = await fetch('/api/household/invites', { method: 'DELETE', headers: { Authorization: `Bearer ${session.access_token}` } });
+      if (!response.ok) return (await readError(response, 'Cache could not cancel the invite right now.')).message;
+      setHousehold((current) => current ? { ...current, invite: null } : current);
+      return null;
+    } catch {
+      return 'Cache could not cancel the invite right now.';
+    }
+  };
+
+  const removePartner = async (memberId: string) => {
+    if (!session) return 'Please sign in again to change your family.';
+    try {
+      const response = await fetch(`/api/household/members/${memberId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${session.access_token}` } });
+      if (!response.ok) return (await readError(response, 'Cache could not remove them right now.')).message;
+      setHousehold((current) => current ? { ...current, members: current.members.filter((member) => member.id !== memberId) } : current);
+      return null;
+    } catch {
+      return 'Cache could not remove them right now.';
+    }
+  };
+
+  // Returns null once joined, or the server's reason it could not join.
+  const acceptPartnerInvite = async (token: string, accessToken: string, replaceOwnFamily: boolean) => {
+    try {
+      const response = await fetch('/api/household/accept', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify({ token, replaceOwnFamily }),
+      });
+      if (response.ok) return null;
+      return readError(response, 'Cache could not accept the invite right now.');
+    } catch {
+      return { message: 'Cache could not accept the invite right now.', code: undefined };
+    }
+  };
+
+  const joinedFamilyNotice = { tone: 'success' as const, message: 'You joined your partner’s family. You now share the same profile and saved memories; your chats stay private.' };
+
+  const joinPartnerFamily = async () => {
+    if (!session || !inviteChoice) return;
+    const failure = await acceptPartnerInvite(inviteChoice.token, session.access_token, true);
+    clearPartnerInvite();
+    setInviteChoice(null);
+    setFamilyNotice(failure ? { tone: 'error', message: failure.message } : joinedFamilyNotice);
+    if (!failure) {
+      setMessages([]);
+      setMemorySuggestions({});
+      setHasEarlierMessages(false);
+      await loadAccount(session);
+    }
+  };
+
+  const keepOwnFamily = () => {
+    clearPartnerInvite();
+    setInviteChoice(null);
+  };
+
   const readError = async (response: Response, fallback: string) => {
     try {
       const body = await response.json() as { error?: string; code?: string };
@@ -696,6 +819,16 @@ export default function CacheApp() {
 
   const loadAccount = async (activeSession: Session) => {
     setAppState('loading');
+    const inviteToken = pendingInvite ? capturePartnerInvite() : null;
+    if (inviteToken) {
+      const failure = await acceptPartnerInvite(inviteToken, activeSession.access_token, false);
+      if (failure?.code === 'has_own_family') {
+        setInviteChoice({ token: inviteToken, message: failure.message });
+      } else {
+        clearPartnerInvite();
+        setFamilyNotice(failure ? { tone: 'error', message: failure.message } : joinedFamilyNotice);
+      }
+    }
     const { data: profileData, error: profileError } = await supabase.from('child_profiles').select().maybeSingle();
     if (profileError) { setNotice('We could not load your Cache profile. Please refresh and try again.'); setAppState('error'); return; }
     if (!profileData) { setProfile(null); setAppState('onboarding'); return; }
@@ -703,6 +836,7 @@ export default function CacheApp() {
     setProfile(savedProfile);
     recordAppSession(savedProfile.id, activeSession.access_token);
     void loadMemories(activeSession.access_token);
+    void loadHousehold(activeSession.access_token);
     const { data: conversationData, error: conversationError } = await supabase.from('conversations').select().eq('child_profile_id', savedProfile.id).maybeSingle();
     if (conversationError) { setNotice('We could not load your conversation. Please refresh and try again.'); setAppState('error'); return; }
     let activeConversation = conversationData as Conversation | null;
@@ -761,7 +895,7 @@ export default function CacheApp() {
       if (nextSession) loadAccountOnce(nextSession);
       else {
         loadedUserIdRef.current = null;
-        setProfile(null); setMessages([]); setMemorySuggestions({}); setMemories([]);
+        setProfile(null); setMessages([]); setMemorySuggestions({}); setMemories([]); setHousehold(null);
         setAppState(accountDeletedRef.current ? 'deleted' : 'signed-out');
       }
     });
@@ -1070,6 +1204,7 @@ export default function CacheApp() {
   };
 
   const hasMessages = messages.length > 0;
+  const hasPartner = Boolean(household?.members.some((member) => !member.is_me));
 
   if (appState === 'loading') return <main className="app-shell grid place-items-center"><Loader2 className="size-6 animate-spin text-terracotta" /></main>;
   if (appState === 'signed-out') return (
@@ -1077,7 +1212,9 @@ export default function CacheApp() {
       <section className="app-card max-w-lg mx-auto mt-12 md:mt-24">
         <p className="app-eyebrow">Cache for parents</p>
         <h1 className="font-serif text-4xl mt-3">Guidance that begins with the context.</h1>
-        <p className="mt-4 text-ink/70 leading-relaxed">Sign in with an email link to build your child’s profile and talk things through without starting over.</p>
+        {pendingInvite
+          ? <p className="mt-4 rounded-2xl border border-sage/25 bg-sage/10 p-4 text-sm leading-relaxed text-ink">Your partner invited you to share Cache. Sign in with the email address the invite was sent to, and you’ll join their family.</p>
+          : <p className="mt-4 text-ink/70 leading-relaxed">Sign in with an email link to build your child’s profile and talk things through without starting over.</p>}
         {signInResult === 'invite-only' ? (
           <div role="alert" className="mt-8 rounded-2xl border border-terracotta/25 bg-terracotta/5 p-5 sm:p-6">
             <div className="flex items-start gap-3">
@@ -1117,7 +1254,7 @@ export default function CacheApp() {
         </div>
       </header>
       <div className="mx-auto grid w-full min-h-0 max-w-6xl flex-1 gap-4 px-4 pb-4 sm:px-6 lg:grid-cols-[236px_minmax(0,1fr)] lg:gap-5 lg:pb-6">
-        {profile && <aside className="hidden min-h-0 overflow-y-auto rounded-[24px] border border-ink/10 bg-white/60 px-5 py-6 lg:block"><ContextPanel profile={profile} onEdit={() => setEditing(true)} editButtonRef={editButtonRef}><MemoryManager instance="desktop" headingRef={desktopMemoryHeadingRef} memories={memories} limit={memoryLimit} loading={memoriesLoading} error={memoriesError} onUpdate={updateMemory} onDelete={deleteMemory} onRetry={() => session && void loadMemories(session.access_token)} /></ContextPanel></aside>}
+        {profile && <aside className="hidden min-h-0 overflow-y-auto rounded-[24px] border border-ink/10 bg-white/60 px-5 py-6 lg:block"><ContextPanel profile={profile} onEdit={() => setEditing(true)} editButtonRef={editButtonRef}><FamilyPanel instance="desktop" nickname={profile.nickname} household={household} loading={householdLoading} error={householdError} onInvite={invitePartner} onCancelInvite={cancelPartnerInvite} onRemove={removePartner} onRetry={() => session && void loadHousehold(session.access_token)} /><MemoryManager instance="desktop" hasPartner={hasPartner} headingRef={desktopMemoryHeadingRef} memories={memories} limit={memoryLimit} loading={memoriesLoading} error={memoriesError} onUpdate={updateMemory} onDelete={deleteMemory} onRetry={() => session && void loadMemories(session.access_token)} /></ContextPanel></aside>}
         <section className="flex min-h-0 flex-col overflow-hidden rounded-[28px] border border-ink/10 bg-white shadow-[0_12px_32px_-18px_rgba(43,38,34,0.2)]">
           <div className="shrink-0 border-b border-ink/10 px-5 pb-4 pt-5 sm:px-7 sm:pt-6">
             <p className="app-eyebrow">A calm place to think it through</p>
@@ -1129,6 +1266,7 @@ export default function CacheApp() {
               <summary className="flex w-fit cursor-pointer items-center gap-1.5 font-medium transition hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"><Info className="size-3.5" />About this guidance</summary>
               <p className="mt-2 max-w-xl leading-relaxed">Cache is an AI that offers general parenting guidance. It isn’t medical, mental health, or emergency care. If someone may be in danger right now, Cache will pause the chat and point you to urgent help.</p>
             </details>
+            {familyNotice && <div role={familyNotice.tone === 'error' ? 'alert' : 'status'} className={`mt-3 flex items-start justify-between gap-3 rounded-xl border px-3 py-2.5 text-sm ${familyNotice.tone === 'error' ? 'border-red-700/15 bg-red-50 text-red-800' : 'border-sage/25 bg-sage/10 text-ink'}`}><span>{familyNotice.message}</span><button type="button" onClick={() => setFamilyNotice(null)} className="shrink-0 rounded p-0.5 opacity-60 hover:opacity-100" aria-label="Dismiss"><X className="size-4" /></button></div>}
             {profile && <button type="button" onClick={() => openContextDrawer(false)} className="mt-3 inline-flex items-center gap-2 rounded-full border border-sage/20 bg-sage/10 px-3 py-1.5 text-left text-xs font-semibold text-sage transition hover:bg-sage/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta lg:hidden">
               <span className="size-1.5 rounded-full bg-sage" /><span>Saved context · {profile.nickname}</span><ChevronUp className="size-3.5" />
             </button>}
@@ -1170,10 +1308,16 @@ export default function CacheApp() {
         <button type="button" onClick={closeContext} className="absolute inset-0 bg-ink/35" aria-label="Close saved context" />
         <section ref={contextDrawerRef} className="absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto rounded-t-[28px] bg-cream p-6 pb-8 shadow-[0_-12px_32px_-12px_rgba(43,38,34,0.28)]" role="dialog" aria-modal="true" aria-label={`${profile.nickname}'s saved context`}>
           <button type="button" onClick={closeContext} className="absolute right-5 top-5 rounded-lg p-2 text-ink/60 hover:bg-ink/5 hover:text-ink" aria-label="Close saved context"><X className="size-5" /></button>
-          <div className="pr-10"><ContextPanel profile={profile} onEdit={() => { closeContext(); setEditing(true); }} editButtonRef={editButtonRef}><MemoryManager instance="mobile" headingRef={mobileMemoryHeadingRef} memories={memories} limit={memoryLimit} loading={memoriesLoading} error={memoriesError} onUpdate={updateMemory} onDelete={deleteMemory} onRetry={() => session && void loadMemories(session.access_token)} /></ContextPanel></div>
+          <div className="pr-10"><ContextPanel profile={profile} onEdit={() => { closeContext(); setEditing(true); }} editButtonRef={editButtonRef}><FamilyPanel instance="mobile" nickname={profile.nickname} household={household} loading={householdLoading} error={householdError} onInvite={invitePartner} onCancelInvite={cancelPartnerInvite} onRemove={removePartner} onRetry={() => session && void loadHousehold(session.access_token)} /><MemoryManager instance="mobile" hasPartner={hasPartner} headingRef={mobileMemoryHeadingRef} memories={memories} limit={memoryLimit} loading={memoriesLoading} error={memoriesError} onUpdate={updateMemory} onDelete={deleteMemory} onRetry={() => session && void loadMemories(session.access_token)} /></ContextPanel></div>
         </section>
       </div>}
       {editing && profile && <div className="fixed inset-0 z-40 grid place-items-center bg-ink/35 p-4" role="presentation"><section ref={editDialogRef} className="context-form-workspace flex max-h-[calc(100dvh-2rem)] w-full max-w-3xl flex-col" role="dialog" aria-modal="true" aria-labelledby="edit-context-title"><div className="flex shrink-0 items-start justify-between gap-5 border-b border-ink/10 px-5 py-5 sm:px-8 sm:py-6"><div><p className="app-eyebrow">Saved context</p><h2 id="edit-context-title" className="mt-2 font-serif text-3xl">Update {profile.nickname}’s context</h2><p className="mt-2 text-sm leading-relaxed text-ink/65">Keep the details that help Cache support your family up to date.</p></div><button ref={editCloseButtonRef} type="button" onClick={closeEditing} className="rounded-lg p-2 text-ink/60 transition hover:bg-ink/5 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta" aria-label="Close context editor"><X className="size-5" /></button></div><div className="min-h-0 overflow-y-auto px-5 py-6 sm:px-8 sm:py-8"><ProfileForm initialProfile={profile} onSave={(saved) => { setProfile(saved); closeEditing(); }} onCancel={closeEditing} /></div></section></div>}
+      {inviteChoice && <div className="fixed inset-0 z-50 grid place-items-center bg-ink/35 p-4" role="presentation"><section className="app-card w-full max-w-md" role="dialog" aria-modal="true" aria-labelledby="join-family-title">
+        <p className="app-eyebrow">Partner invite</p>
+        <h2 id="join-family-title" className="mt-2 font-serif text-2xl">Join your partner’s family?</h2>
+        <p className="mt-3 text-sm leading-relaxed text-ink/70">You already set up {profile?.nickname ?? 'a child profile'} on your own. Joining replaces that profile, its saved memories, and your chat with your partner’s. You can download your data from Account first.</p>
+        <div className="mt-6 flex flex-wrap gap-3"><button type="button" autoFocus onClick={() => void joinPartnerFamily()} className="app-button">Join and replace mine</button><button type="button" onClick={keepOwnFamily} className="rounded-xl px-4 py-3 text-sm font-semibold text-ink/70 hover:bg-ink/5 hover:text-ink">Keep mine</button></div>
+      </section></div>}
       {accountOpen && <div className="fixed inset-0 z-40 overflow-y-auto bg-ink/35 p-4" role="presentation"><section ref={accountDialogRef} className="app-card mx-auto my-8 max-w-xl" role="dialog" aria-modal="true" aria-labelledby="account-dialog-title"><div className="flex items-start justify-between gap-4"><div><p className="app-eyebrow">Account settings</p><h2 id="account-dialog-title" className="mt-2 font-serif text-3xl">Your Cache data</h2></div><button ref={accountCloseButtonRef} type="button" onClick={closeAccount} className="rounded-lg p-2 text-ink/60 hover:bg-ink/5 hover:text-ink" aria-label="Close account settings"><X className="size-5" /></button></div><div className="mt-6">{accountNotice && <div role={accountNotice.tone === 'error' ? 'alert' : 'status'} className={accountNotice.tone === 'error' ? 'context-error-summary mb-4' : 'mb-4 flex items-start gap-3 rounded-2xl border border-sage/25 bg-sage/10 p-4 text-sm text-ink'}>{accountNotice.tone === 'error' && <AlertCircle className="mt-0.5 size-4 shrink-0" />}<span>{accountNotice.message}</span></div>}<AccountPanel exporting={exporting} deleting={deleting} deleteConfirmation={deleteConfirmation} onExport={() => void downloadData()} onDeleteConfirmationChange={setDeleteConfirmation} onDelete={() => void deleteAccount()} /></div></section></div>}
     </main>
   );
