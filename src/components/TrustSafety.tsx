@@ -1,8 +1,12 @@
-import { Download, ShieldCheck, Trash2 } from 'lucide-react';
+import { Download, Lock, ShieldCheck, Trash2 } from 'lucide-react';
 import { motion } from 'motion/react';
 
 export default function TrustSafety() {
   const controls = [
+    {
+      icon: <Lock className="h-4 w-4" />,
+      text: 'Your own chats stay private unless you choose to share one with your partner'
+    },
     {
       icon: <Download className="h-4 w-4" />,
       text: 'Download your saved context and chat history'

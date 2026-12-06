@@ -31,7 +31,7 @@ export default function FinalCTA() {
               id="final-cta-paragraph"
               className="font-sans text-sm sm:text-base text-cream/80 max-w-lg mb-10 leading-relaxed"
             >
-              Join the waitlist and we'll invite parents as spots open. We'll also ask what would make Cache most useful for your family.
+              Join the waitlist and we'll invite families as spots open. Bring your partner in once you're set up, and we'll ask what would make Cache most useful for your family.
             </p>
 
             <div 

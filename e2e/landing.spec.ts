@@ -3,7 +3,8 @@ import { expect, test } from '@playwright/test';
 test('the landing page exposes the early-access signup flow', async ({ page }) => {
   await page.goto('/');
 
-  await expect(page.getByRole('heading', { name: /parenting guidance that remembers what works for your child/i })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Parent from the same page.' })).toBeVisible();
+  await expect(page).toHaveTitle('Cache | The parenting app you share with your partner');
   await expect(page.locator('#nav-cta-button')).toHaveText(/join the waitlist/i);
   await expect(page.getByPlaceholder('your@email.com').first()).toBeVisible();
   await expect(page.getByText(/quiet time skipped this week/i)).toBeVisible();
@@ -12,6 +13,9 @@ test('the landing page exposes the early-access signup flow', async ({ page }) =
   await expect(page.getByText("General AI assistants are built to help with everything. Cache is built to remember your child.", { exact: true })).toBeVisible();
   await expect(page.getByText('You should not have to build your own parenting system inside a blank chat.')).toHaveCount(0);
   await expect(page.getByText(/chatgpt, claude, and gemini/i)).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Invite your partner' })).toBeVisible();
+  await expect(page.getByText(/sam: 20 minutes earlier helped tuesday/i)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hand off what works without writing a manual.' })).toBeVisible();
   await expect(page.getByRole('heading', { name: /your context stays in your control/i })).toBeVisible();
 });
 

@@ -28,6 +28,9 @@ export default function GeneralAIComparison() {
             Every new chat starts from zero. You retype their age, the bedtime routine, the thing that helped last Tuesday. Cache keeps the routines, temperament, patterns, and past attempts you save, so each question picks up where the last one left off.
           </p>
           <p className="mx-auto mt-5 max-w-2xl text-sm leading-relaxed text-ink/75 sm:text-base">
+            Then it's your partner's turn at bedtime, and their chat doesn't know any of it either. One of you remembers what helped; the other starts guessing. Cache keeps one picture of your child that you both work from.
+          </p>
+          <p className="mx-auto mt-5 max-w-2xl text-sm leading-relaxed text-ink/75 sm:text-base">
             General AI assistants are built to help with everything. Cache is built to remember your child.
           </p>
         </motion.div>

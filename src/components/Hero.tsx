@@ -91,7 +91,7 @@ export default function Hero() {
           transition={{ duration: 0.6, delay: 0.3 }}
           className="font-serif text-[34px] sm:text-5xl md:text-[64px] leading-[1.08] md:leading-[1.06] font-medium tracking-tight text-ink max-w-4xl"
         >
-          Parenting guidance that remembers <span className="text-terracotta italic font-serif">what works</span> for your child.
+          Parent from the <span className="text-terracotta italic font-serif">same page</span>.
         </motion.h1>
 
         {/* Subhead */}
@@ -102,7 +102,7 @@ export default function Hero() {
           transition={{ duration: 0.6, delay: 0.4 }}
           className="font-sans text-[15px] sm:text-lg md:text-xl text-ink/80 leading-relaxed max-w-2xl mt-4 sm:mt-6 mb-5 sm:mb-9"
         >
-          When bedtime, big emotions, routines, or transitions get hard, Cache uses the context you share and what you have already tried to suggest a practical next step.
+          Cache remembers what works for your child, so you and your partner get the same next step when bedtime, big emotions, or transitions get hard.
         </motion.p>
 
         {/* Form Container */}

@@ -4,18 +4,18 @@ export default function HowItWorks() {
   const steps = [
     {
       number: "01",
-      title: "Share context once",
-      description: "Tell Cache the routines, temperament, current challenges, and other details you want it to remember."
+      title: "Tell Cache about your kid",
+      description: "Share the routines, temperament, current challenges, and what you've already tried."
     },
     {
       number: "02",
-      title: "Ask when something comes up",
-      description: "Send a message when you want help thinking through a routine, behavior, or difficult moment."
+      title: "Invite your partner",
+      description: "They join your family from an email link and see everything you've saved. Whatever either of you adds builds the same picture."
     },
     {
       number: "03",
-      title: "Build on their history",
-      description: "Get a practical next step built on what you've told Cache and what you've already tried."
+      title: "Ask when something comes up",
+      description: "Either of you can ask, and you'll both get a practical next step built on the same history."
     }
   ];
 
