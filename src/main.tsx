@@ -1,9 +1,11 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import * as Sentry from '@sentry/react';
+import { Analytics } from '@vercel/analytics/react';
 import App from './App.tsx';
 import './index.css';
 import { applyPageMeta } from './lib/seo';
+import { redactAnalyticsUrl } from './lib/analytics';
 
 applyPageMeta();
 
@@ -31,5 +33,6 @@ if (sentryDsn) {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
+    <Analytics beforeSend={redactAnalyticsUrl} />
   </StrictMode>,
 );
