@@ -934,4 +934,145 @@ describe('CacheApp', () => {
       expect(screen.queryByText('Want me to remember anything from this?')).not.toBeInTheDocument();
     });
   });
+
+  describe('composer', () => {
+    const requestId = 'f8b67515-5e62-4a65-b7c7-69b7d7c1b471';
+    const draftKey = 'cache-chat-draft:user-1:profile-1';
+    const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+    const sentParent = { id: 'parent-1', conversation_id: 'conversation-1', user_id: 'user-1', role: 'parent', content: 'What should I try?', created_at: '2026-01-01T00:00:00.000Z' };
+    const sentReply = { id: 'assistant-2', conversation_id: 'conversation-1', user_id: 'user-1', role: 'assistant', content: 'Try one calm step.', created_at: '2026-01-01T00:00:01.000Z' };
+
+    function setUp(chat: () => Promise<Response>, cancel: () => Promise<Response> = () => Promise.resolve(json({ status: 'cancelled' }))) {
+      vi.stubGlobal('crypto', { randomUUID: vi.fn(() => requestId) });
+      const fetchMock = vi.fn((url: string, options?: RequestInit) => {
+        if (url === '/api/chat') {
+          // A hanging request still ends when Stop aborts it, like a real fetch.
+          return new Promise<Response>((resolve, reject) => {
+            options?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+            void chat().then(resolve, reject);
+          });
+        }
+        if (url === '/api/chat/cancel') return cancel();
+        return Promise.resolve(json({ suggestions: [] }));
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      getSession.mockResolvedValue({ data: { session: { access_token: 'token', user: { id: 'user-1' } } } });
+      from.mockImplementation((table: string) => {
+        if (table === 'child_profiles') return queryResult(savedProfile);
+        if (table === 'conversations') return queryResult({ id: 'conversation-1', child_profile_id: 'profile-1', user_id: 'user-1' });
+        return queryResult([]);
+      });
+      return fetchMock;
+    }
+
+    const never = () => new Promise<Response>(() => undefined);
+
+    beforeEach(() => window.localStorage.clear());
+    afterEach(() => window.localStorage.clear());
+
+    it('adds a new line instead of sending when Enter is pressed on a touch screen', async () => {
+      vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query === '(pointer: coarse)', addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+      const fetchMock = setUp(never);
+      render(<CacheApp />);
+
+      const input = await screen.findByLabelText('Message Cache');
+      fireEvent.change(input, { target: { value: 'Bedtime again' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+
+      expect(input).toHaveValue('Bedtime again');
+      expect(fetchMock).not.toHaveBeenCalledWith('/api/chat', expect.anything());
+      expect(screen.queryByText(/Shift\+Enter for a new line/)).not.toBeInTheDocument();
+    });
+
+    it('restores an unsent draft and clears saved drafts on sign-out', async () => {
+      window.localStorage.setItem(draftKey, 'She cried at drop-off and');
+      setUp(never);
+      let authListener!: (event: string, nextSession: unknown) => void;
+      onAuthStateChange.mockImplementation((callback: typeof authListener) => {
+        authListener = callback;
+        return { data: { subscription: { unsubscribe: vi.fn() } } };
+      });
+      render(<CacheApp />);
+
+      const input = await screen.findByLabelText('Message Cache');
+      await waitFor(() => expect(input).toHaveValue('She cried at drop-off and'));
+      fireEvent.change(input, { target: { value: 'She cried at drop-off and wouldn’t let go' } });
+      expect(window.localStorage.getItem(draftKey)).toBe('She cried at drop-off and wouldn’t let go');
+
+      act(() => authListener('SIGNED_OUT', null));
+      expect(window.localStorage.getItem(draftKey)).toBeNull();
+    });
+
+    it('removes the saved draft once the message is sent', async () => {
+      window.localStorage.setItem(draftKey, 'What should I try?');
+      setUp(() => Promise.resolve(json({ parentMessage: sentParent, message: sentReply })));
+      render(<CacheApp />);
+
+      const input = await screen.findByLabelText('Message Cache');
+      await waitFor(() => expect(input).toHaveValue('What should I try?'));
+      fireEvent.submit(input.closest('form')!);
+
+      expect(await screen.findByText('Try one calm step.')).toBeInTheDocument();
+      expect(window.localStorage.getItem(draftKey)).toBeNull();
+    });
+
+    it('grows with its text up to 40% of the screen, then scrolls', async () => {
+      const scrollHeight = vi.spyOn(HTMLTextAreaElement.prototype, 'scrollHeight', 'get').mockReturnValue(600);
+      vi.stubGlobal('innerHeight', 800);
+      setUp(never);
+      render(<CacheApp />);
+
+      const input = await screen.findByLabelText('Message Cache');
+      fireEvent.change(input, { target: { value: 'A long story about bedtime' } });
+
+      expect(input.style.height).toBe('320px');
+      expect(input.style.overflowY).toBe('auto');
+      scrollHeight.mockRestore();
+    });
+
+    it('stops a reply, deletes the message on the server and puts it back in the composer', async () => {
+      const fetchMock = setUp(never);
+      render(<CacheApp />);
+      const input = await screen.findByLabelText('Message Cache');
+      fireEvent.change(input, { target: { value: 'What should I try?' } });
+      fireEvent.submit(input.closest('form')!);
+      expect(await screen.findByText('What should I try?')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Stop reply' }));
+
+      await waitFor(() => expect(input).toHaveValue('What should I try?'));
+      expect(screen.queryByRole('article', { name: 'Your message' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled();
+      const cancelCall = fetchMock.mock.calls.find(([url]) => url === '/api/chat/cancel');
+      expect(JSON.parse((cancelCall![1] as RequestInit).body as string)).toEqual({ clientRequestId: requestId });
+      expect(fetchMock.mock.calls.filter(([url]) => url === '/api/chat')).toHaveLength(1);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('shows the reply when Cache had already finished before Stop', async () => {
+      setUp(never, () => Promise.resolve(json({ status: 'completed', parentMessage: sentParent, message: sentReply })));
+      render(<CacheApp />);
+      const input = await screen.findByLabelText('Message Cache');
+      fireEvent.change(input, { target: { value: 'What should I try?' } });
+      fireEvent.submit(input.closest('form')!);
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Stop reply' }));
+
+      expect(await screen.findByText('Try one calm step.')).toBeInTheDocument();
+      expect(input).toHaveValue('');
+    });
+
+    it('offers Try again when the server could not stop the reply', async () => {
+      setUp(never, () => Promise.resolve(json({ error: 'Cache couldn’t stop that reply.' }, 500)));
+      render(<CacheApp />);
+      const input = await screen.findByLabelText('Message Cache');
+      fireEvent.change(input, { target: { value: 'What should I try?' } });
+      fireEvent.submit(input.closest('form')!);
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Stop reply' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Cache couldn’t stop that reply. Tap Try again to see it.');
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    });
+  });
 });
