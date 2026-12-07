@@ -20,6 +20,7 @@ const guideErrors: Record<string, [number, string]> = {
   guide_limit_reached: [429, 'You’ve shared several guides today. Try again tomorrow.'],
   guide_not_found: [404, 'That guide was not found.'],
   guide_revoked: [409, 'This guide is turned off. Share a new one instead.'],
+  guide_expired: [409, 'This guide has expired. Share a new one instead.'],
 };
 
 const unavailableMessage = 'This guide is no longer shared.';
@@ -41,9 +42,9 @@ type GuideRow = {
   care_guide_items?: { memory_id: string | null; profile_field: string | null; section: string; display_text: string; position: number }[];
 };
 
-const guideColumns = 'id, user_id, recipient_label, sender_name, expires_at, revoked_at, basics, open_count, last_opened_at, created_at, updated_at, care_guide_items(memory_id, profile_field, section, display_text, position)';
+export const guideColumns = 'id, user_id, recipient_label, sender_name, expires_at, revoked_at, basics, open_count, last_opened_at, created_at, updated_at, care_guide_items(memory_id, profile_field, section, display_text, position)';
 
-function serializeGuide(guide: GuideRow, userId: string) {
+export function serializeGuide(guide: GuideRow, userId: string) {
   const items = [...(guide.care_guide_items ?? [])].sort((a, b) => a.position - b.position)
     .map(({ memory_id, profile_field, section, display_text }) => ({ memory_id, profile_field, section, display_text }));
   return {
@@ -229,6 +230,32 @@ export function registerGuidesRoutes(app: express.Express, { supabase, waitlistA
       Sentry.captureException(error, { tags: { event: 'guide_update_failed' } });
       logEvent('guide_update_failed', response.locals.requestId);
       return sendError(response, 500, 'Cache could not update the guide right now.');
+    }
+  });
+
+  // Replaces a lost link. The old link stops working at once.
+  app.post('/api/guides/:id/link', async (request, response) => {
+    const guideId = request.params.id;
+    if (!uuidPattern.test(guideId)) return sendError(response, 404, guideErrors.guide_not_found[1], 'guide_not_found');
+    const authenticated = await getAuthenticatedUser(request, response, supabase);
+    if (!authenticated) return;
+    const userId = authenticated.user.id;
+    const { token, tokenHash } = createInviteToken();
+
+    try {
+      const { error } = await supabase.rpc('rotate_care_guide_link', { p_user_id: userId, p_guide_id: guideId, p_token_hash: tokenHash });
+      const code = databaseErrorCode(error);
+      if (code) return sendError(response, guideErrors[code][0], guideErrors[code][1], code);
+      if (error) throw error;
+
+      const householdId = await findHouseholdId(supabase, userId);
+      const guide = householdId ? await loadGuide(guideId, householdId, userId) : null;
+      logEvent('guide_link_rotated', response.locals.requestId);
+      return response.status(201).json({ guide, guideUrl: guideUrl(waitlistAlert.appUrl, token) });
+    } catch (error) {
+      Sentry.captureException(error, { tags: { event: 'guide_link_rotate_failed' } });
+      logEvent('guide_link_rotate_failed', response.locals.requestId);
+      return sendError(response, 500, 'Cache could not make a new link right now.');
     }
   });
 

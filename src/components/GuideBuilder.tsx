@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowDown, ArrowUp, Check, Copy, Loader2, Share2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Loader2, X } from 'lucide-react';
+import GuideLinkShare from './GuideLinkShare';
 import type { ChildMemory, ChildProfile } from '../lib/types';
 import {
   draftGuide,
@@ -59,7 +60,6 @@ export default function GuideBuilder({ profile, memories, guide, onSave, onClose
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [sharedUrl, setSharedUrl] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   const firstFieldRef = useRef<HTMLInputElement>(null);
   const doneRef = useRef<HTMLButtonElement>(null);
 
@@ -124,30 +124,6 @@ export default function GuideBuilder({ profile, memories, guide, onSave, onClose
     else onClose();
   };
 
-  const shareLink = async () => {
-    if (!sharedUrl) return;
-    const title = `Caring for ${profile.nickname}`;
-    if (typeof navigator.share === 'function') {
-      try {
-        await navigator.share({ title, text: `${title}: a quick guide from ${senderName.trim() || 'me'}.`, url: sharedUrl });
-        return;
-      } catch (shareError) {
-        if (shareError instanceof DOMException && shareError.name === 'AbortError') return;
-      }
-    }
-    await copyLink();
-  };
-
-  const copyLink = async () => {
-    if (!sharedUrl) return;
-    try {
-      await navigator.clipboard.writeText(sharedUrl);
-      setCopied(true);
-    } catch {
-      setError('Copy the link from the box above.');
-    }
-  };
-
   return createPortal(<div className="fixed inset-0 z-[60] flex items-end justify-center bg-ink/40 sm:items-center sm:p-6" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}>
     <div role="dialog" aria-modal="true" aria-labelledby="guide-builder-title" className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-[24px] bg-cream p-5 shadow-xl sm:rounded-[24px] sm:p-7">
       <div className="flex items-start justify-between gap-4">
@@ -159,14 +135,8 @@ export default function GuideBuilder({ profile, memories, guide, onSave, onClose
       </div>
 
       {sharedUrl ? <div className="mt-4 text-sm">
-        <p className="leading-relaxed text-ink/70">Send this link to {recipientLabel.trim()}. They can open it on any phone without signing in. You’ll only see this link now, so share it before you close this.</p>
-        <label className="sr-only" htmlFor="guide-link">Guide link</label>
-        <input id="guide-link" readOnly value={sharedUrl} onFocus={(event) => event.target.select()} className="app-input mt-3 text-xs" />
-        <div className="mt-3 flex flex-wrap gap-2">
-          <button type="button" onClick={() => void shareLink()} className="app-button"><Share2 className="size-4" />Share link</button>
-          <button type="button" onClick={() => void copyLink()} className="memory-suggestion-secondary inline-flex items-center gap-1.5">{copied ? <><Check className="size-3.5" />Copied</> : <><Copy className="size-3.5" />Copy link</>}</button>
-        </div>
-        {error && <p className="mt-2 text-xs font-medium text-red-700" role="alert">{error}</p>}
+        <p className="leading-relaxed text-ink/70">Send this link to {recipientLabel.trim()}. They can open it on any phone without signing in. Share it before you close this. If you lose it, you can make a new link from your guide list.</p>
+        <GuideLinkShare url={sharedUrl} inputId="guide-link" nickname={profile.nickname} senderName={senderName} />
         <button ref={doneRef} type="button" onClick={onClose} className="mt-6 text-sm font-semibold text-sage hover:text-ink">Done</button>
       </div> : <form onSubmit={submit} className="mt-4 space-y-7 text-sm" noValidate>
         <section className="grid gap-3 sm:grid-cols-2">

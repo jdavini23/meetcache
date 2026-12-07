@@ -74,6 +74,25 @@ describe('GuidesPanel', () => {
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
   });
 
+  it('makes a new link after warning that the old one stops working', async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn((url: string, options?: RequestInit) => {
+      if (url === '/api/guides/guide-1/link') return json({ guide: savedGuide, guideUrl: 'https://cache.test/g/new' }, 201);
+      return json({ guides: [savedGuide] });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<GuidesPanel instance="desktop" accessToken="token" profile={profile} memories={memories} />);
+
+    await user.click(await screen.findByRole('button', { name: 'New link' }));
+    expect(screen.getByText(/will stop working/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Make new link' }));
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/guides/guide-1/link', expect.objectContaining({ method: 'POST' }));
+    expect(await screen.findByDisplayValue('https://cache.test/g/new')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByDisplayValue('https://cache.test/g/new')).not.toBeInTheDocument();
+  });
+
   it('edits a guide with its saved choices ticked', async () => {
     const user = userEvent.setup();
     vi.stubGlobal('fetch', vi.fn(() => json({ guides: [savedGuide] })));

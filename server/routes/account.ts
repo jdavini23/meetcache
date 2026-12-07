@@ -1,6 +1,7 @@
 import type express from 'express';
 import * as Sentry from '@sentry/node';
 import { findHouseholdId } from '../household.js';
+import { guideColumns, serializeGuide } from './guides.js';
 import { getAuthenticatedUser, logEvent, sendError, uuidPattern } from '../http.js';
 
 // Client-reported product events. Funnel steps that already live in source tables
@@ -45,7 +46,7 @@ export function registerAccountRoutes(app: express.Express, { supabase }: AppCon
       // The child profile and memories are shared with a partner; chats and suggestions are the user's own.
       const householdId = await findHouseholdId(supabase, userId);
       const noRows = Promise.resolve({ data: null, error: null });
-      const [profileResult, conversationsResult, messagesResult, memoriesResult, suggestionsResult, memoryUsesResult, productEventsResult, summariesResult] = await Promise.all([
+      const [profileResult, conversationsResult, messagesResult, memoriesResult, suggestionsResult, memoryUsesResult, productEventsResult, summariesResult, guidesResult] = await Promise.all([
         householdId ? supabase.from('child_profiles').select().eq('household_id', householdId).maybeSingle() : noRows,
         supabase.from('conversations').select().eq('user_id', userId).order('created_at'),
         supabase.from('messages').select().eq('user_id', userId).order('created_at'),
@@ -56,9 +57,11 @@ export function registerAccountRoutes(app: express.Express, { supabase }: AppCon
         supabase.from('memory_message_uses').select().eq('user_id', userId).order('created_at'),
         supabase.from('product_events').select().eq('user_id', userId).order('created_at'),
         supabase.from('conversation_summaries').select().eq('user_id', userId),
+        // Care guides belong to the family; links are never exported (only their hashes are stored).
+        householdId ? supabase.from('care_guides').select(guideColumns).eq('household_id', householdId).order('created_at') : noRows,
       ]);
-      if (profileResult.error || conversationsResult.error || messagesResult.error || memoriesResult.error || suggestionsResult.error || memoryUsesResult.error || productEventsResult.error || summariesResult.error) {
-        throw profileResult.error ?? conversationsResult.error ?? messagesResult.error ?? memoriesResult.error ?? suggestionsResult.error ?? memoryUsesResult.error ?? productEventsResult.error ?? summariesResult.error;
+      if (profileResult.error || conversationsResult.error || messagesResult.error || memoriesResult.error || suggestionsResult.error || memoryUsesResult.error || productEventsResult.error || summariesResult.error || guidesResult.error) {
+        throw profileResult.error ?? conversationsResult.error ?? messagesResult.error ?? memoriesResult.error ?? suggestionsResult.error ?? memoryUsesResult.error ?? productEventsResult.error ?? summariesResult.error ?? guidesResult.error;
       }
 
       const exportData = {
@@ -72,6 +75,7 @@ export function registerAccountRoutes(app: express.Express, { supabase }: AppCon
         memoryUses: memoryUsesResult.data ?? [],
         conversationSummaries: summariesResult.data ?? [],
         productEvents: productEventsResult.data ?? [],
+        careGuides: (guidesResult.data ?? []).map((guide: Parameters<typeof serializeGuide>[0]) => serializeGuide(guide, userId)),
       };
       logEvent('account_exported', response.locals.requestId);
       response.attachment('cache-data-export.json');
