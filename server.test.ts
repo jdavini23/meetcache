@@ -23,7 +23,9 @@ import {
   isUrgentSafetyConcern,
   waitlistAlertFromEnv,
   waitlistInviteEmail,
+  partnerInviteEmail,
 } from './server';
+import { hashInviteToken } from './server/household';
 
 const dependencies = (getUser = vi.fn()) => ({
   supabase: { auth: { getUser } },
@@ -45,6 +47,7 @@ function mockQuery(result: QueryResult) {
     neq: vi.fn(),
     lt: vi.fn(),
     gt: vi.fn(),
+    is: vi.fn(),
     upsert: vi.fn(),
     order: vi.fn(),
     limit: vi.fn(),
@@ -53,7 +56,7 @@ function mockQuery(result: QueryResult) {
     then: (onfulfilled, onrejected) => Promise.resolve(result).then(onfulfilled, onrejected),
   } as never;
 
-  for (const method of ['insert', 'update', 'select', 'eq', 'neq', 'lt', 'gt', 'upsert', 'order', 'limit']) {
+  for (const method of ['insert', 'update', 'select', 'eq', 'neq', 'lt', 'gt', 'is', 'upsert', 'order', 'limit']) {
     query[method].mockReturnValue(query);
   }
 
@@ -71,6 +74,8 @@ const profile = {
   challenges: 'Transitions.',
   parent_notes: null,
 };
+
+const householdMembership = { household_id: 'household-1' };
 
 const conversation = {
   id: 'conversation-1',
@@ -124,7 +129,9 @@ function authenticatedDependencies(
           error: null,
         }),
       },
-      from: vi.fn(() => {
+      from: vi.fn((table: string) => {
+        // Every parent in these tests belongs to one household.
+        if (table === 'household_members') return mockQuery({ data: householdMembership, error: null });
         const query = queries.shift();
         if (!query) throw new Error('Unexpected database query');
         return query;
@@ -320,7 +327,7 @@ describe('POST /api/chat', () => {
     expect(response.status).toBe(429);
     expect(response.headers['retry-after']).toBe('60');
     expect(response.body.error).toBe('Cache needs a short break.');
-    expect(dependencies.supabase.from).toHaveBeenCalledTimes(3);
+    expect(dependencies.supabase.from).toHaveBeenCalledTimes(4);
     expect(dependencies.gemini.models.generateContent).not.toHaveBeenCalled();
   });
 
@@ -349,7 +356,9 @@ describe('POST /api/chat', () => {
 
     expect(response.status).toBe(200);
     expect(memoryQuery.eq).toHaveBeenCalledWith('child_profile_id', profile.id);
-    expect(memoryQuery.eq).toHaveBeenCalledWith('user_id', 'user-1');
+    // Memories are shared by the household, so either parent's saved memories are eligible.
+    expect(memoryQuery.eq).toHaveBeenCalledWith('child_profile_id', 'profile-1');
+    expect(memoryQuery.eq).not.toHaveBeenCalledWith('user_id', 'user-1');
     expect(memoryQuery.order).toHaveBeenCalledWith('created_at', { ascending: false });
     expect(memoryQuery.limit).toHaveBeenCalledWith(12);
     expect(dependencies.gemini.models.generateContent).toHaveBeenCalledWith(expect.objectContaining({
@@ -473,7 +482,7 @@ describe('POST /api/chat', () => {
     expect(response.status).toBe(429);
     expect(response.headers['retry-after']).toBe('3600');
     expect(response.body.error).toBe('You’ve reached today’s message limit. Cache will be ready again tomorrow.');
-    expect(dependencies.supabase.from).toHaveBeenCalledTimes(3);
+    expect(dependencies.supabase.from).toHaveBeenCalledTimes(4);
     expect(dependencies.gemini.models.generateContent).not.toHaveBeenCalled();
   });
 
@@ -911,7 +920,7 @@ describe('long conversation context', () => {
     const response = await send(createApp(dependencies as never));
 
     expect(response.status).toBe(200);
-    expect(dependencies.supabase.from).toHaveBeenCalledTimes(8);
+    expect(dependencies.supabase.from).toHaveBeenCalledTimes(9);
     expect(dependencies.gemini.models.generateContent).toHaveBeenCalledTimes(1);
   });
 
@@ -1145,11 +1154,17 @@ describe('launch-readiness endpoints', () => {
 
   it('exports only the authenticated parent data', async () => {
     const getUser = vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } }, error: null });
+    const sharedMemories = [
+      { id: 'memory-1', content: 'Mine.', user_id: 'user-1', child_profiles: { household_id: 'household-1' } },
+      { id: 'memory-2', content: 'My partner’s.', user_id: 'user-2', child_profiles: { household_id: 'household-1' } },
+    ];
+    const memoriesQuery = mockQuery({ data: sharedMemories, error: null });
     const from = vi.fn()
+      .mockReturnValueOnce(mockQuery({ data: householdMembership, error: null }))
       .mockReturnValueOnce(mockQuery({ data: profile, error: null }))
       .mockReturnValueOnce(mockQuery({ data: [conversation], error: null }))
       .mockReturnValueOnce(mockQuery({ data: [parentMessage, assistantMessage], error: null }))
-      .mockReturnValueOnce(mockQuery({ data: [], error: null }))
+      .mockReturnValueOnce(memoriesQuery)
       .mockReturnValueOnce(mockQuery({ data: [], error: null }))
       .mockReturnValueOnce(mockQuery({ data: [], error: null }))
       .mockReturnValueOnce(mockQuery({ data: [], error: null }))
@@ -1165,12 +1180,17 @@ describe('launch-readiness endpoints', () => {
       profile,
       conversations: [conversation],
       messages: [parentMessage, assistantMessage],
-      memories: [],
+      // The family's shared memories, without the partner's account ID.
+      memories: [
+        { id: 'memory-1', content: 'Mine.', added_by_me: true },
+        { id: 'memory-2', content: 'My partner’s.', added_by_me: false },
+      ],
       memorySuggestions: [],
       memoryUses: [],
       productEvents: [],
       conversationSummaries: [{ conversation_id: conversation.id, summary: 'Earlier context.' }],
     }));
+    expect(memoriesQuery.eq).toHaveBeenCalledWith('child_profiles.household_id', 'household-1');
     expect(from).toHaveBeenCalledWith('conversation_summaries');
     expect(from).toHaveBeenCalledWith('child_profiles');
     expect(from).toHaveBeenCalledWith('conversations');
@@ -1490,18 +1510,33 @@ describe('memory management endpoints', () => {
   };
   const authenticated = vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } }, error: null });
 
-  it('lists only the authenticated parent memories', async () => {
-    const memoryQuery = mockQuery({ data: [memory], error: null });
+  it('lists the household memories and marks which ones this parent added', async () => {
+    const partnerMemory = { ...memory, id: '8d0f6a0e-6a52-4f0f-9a43-6c1f0b7b2f10', content: 'Singing helps at bedtime.' };
+    const memoryQuery = mockQuery({ data: [
+      { ...memory, user_id: 'user-1', child_profiles: { household_id: 'household-1' } },
+      { ...partnerMemory, user_id: 'user-2', child_profiles: { household_id: 'household-1' } },
+    ], error: null });
+    const from = vi.fn((table: string) => table === 'household_members' ? mockQuery({ data: householdMembership, error: null }) : memoryQuery);
     const app = createApp({
-      supabase: { auth: { getUser: authenticated }, from: vi.fn(() => memoryQuery) },
+      supabase: { auth: { getUser: authenticated }, from },
       gemini: {}, geminiModel: 'test-model',
     } as never);
 
     const response = await request(app).get('/api/memories').set('Authorization', 'Bearer token');
 
     expect(response.status).toBe(200);
-    expect(response.body).toEqual({ memories: [memory], limit: 12 });
-    expect(memoryQuery.eq).toHaveBeenCalledWith('user_id', 'user-1');
+    expect(response.body).toEqual({ memories: [{ ...memory, added_by_me: true }, { ...partnerMemory, added_by_me: false }], limit: 12 });
+    expect(memoryQuery.eq).toHaveBeenCalledWith('child_profiles.household_id', 'household-1');
+  });
+
+  it('returns no memories before the parent has a family', async () => {
+    const from = vi.fn(() => mockQuery({ data: null, error: null }));
+    const app = createApp({ supabase: { auth: { getUser: authenticated }, from }, gemini: {}, geminiModel: 'test-model' } as never);
+
+    const response = await request(app).get('/api/memories').set('Authorization', 'Bearer token');
+
+    expect(response.body).toEqual({ memories: [], limit: 12 });
+    expect(from).toHaveBeenCalledTimes(1);
   });
 
   it('updates and deletes an owned memory through trusted database functions', async () => {
@@ -1563,5 +1598,198 @@ describe('memory management endpoints', () => {
 
     expect(response.status).toBe(204);
     expect(eventQuery.insert).toHaveBeenCalledWith({ user_id: 'user-1', event_name: payload.eventName, subject_id: payload.subjectId, client_event_id: payload.clientEventId });
+  });
+});
+
+describe('shared family', () => {
+  const partnerId = '5b1c7d4e-2f3a-4b5c-8d6e-7f8091a2b3c4';
+  const parent = vi.fn().mockResolvedValue({ data: { user: { id: 'user-1', email: 'joe@example.com' } }, error: null });
+
+  function householdApp({ rpc = vi.fn(), from = vi.fn(), fetchImpl = vi.fn(), getUserById = vi.fn() } = {}) {
+    const app = createApp({
+      supabase: { auth: { getUser: parent, admin: { getUserById } }, rpc, from },
+      gemini: {},
+      geminiModel: 'test-model',
+      waitlistAlert: { resendApiKey: 'resend-key', appUrl: 'https://cache.test', fetchImpl },
+    } as never);
+    return { app, rpc, from, fetchImpl, getUserById };
+  }
+
+  it('creates a partner invite, stores only the token hash, and emails the link', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: { id: 'invite-1', email: 'sam@example.com', expires_at: '2026-12-14T00:00:00.000Z' }, error: null });
+    const from = vi.fn((table: string) => table === 'household_members'
+      ? mockQuery({ data: householdMembership, error: null })
+      : mockQuery({ data: { nickname: 'Milo' }, error: null }));
+    const fetchImpl = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    const { app } = householdApp({ rpc, from, fetchImpl });
+
+    const response = await request(app).post('/api/household/invites').set('Authorization', 'Bearer token').send({ email: ' Sam@Example.com ' });
+
+    expect(response.status).toBe(201);
+    expect(response.body.emailSent).toBe(true);
+    expect(response.body.invite).toEqual({ email: 'sam@example.com', expires_at: '2026-12-14T00:00:00.000Z' });
+    const inviteUrl = new URL(response.body.inviteUrl);
+    expect(inviteUrl.origin + inviteUrl.pathname).toBe('https://cache.test/app');
+    expect(inviteUrl.searchParams.get('email')).toBe('sam@example.com');
+    const token = inviteUrl.searchParams.get('invite') ?? '';
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(rpc).toHaveBeenCalledWith('create_household_invite', { p_user_id: 'user-1', p_email: 'sam@example.com', p_token_hash: hashInviteToken(token) });
+    expect(JSON.stringify(rpc.mock.calls)).not.toContain(token);
+    const [, init] = fetchImpl.mock.calls[0];
+    const body = JSON.parse(init.body);
+    expect(body.to).toEqual(['sam@example.com']);
+    expect(body.subject).toBe('joe@example.com invited you to Cache');
+    expect(body.text).toContain(response.body.inviteUrl);
+    expect(body.html).toContain('Milo');
+    expect(init.headers['Idempotency-Key']).toBe('partner-invite-invite-1');
+  });
+
+  it('still returns the invite link when the email cannot be sent', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: { id: 'invite-1', email: 'sam@example.com', expires_at: 'later' }, error: null });
+    const from = vi.fn(() => mockQuery({ data: householdMembership, error: null }));
+    const { app } = householdApp({ rpc, from, fetchImpl: vi.fn().mockResolvedValue({ ok: false, status: 500 }) });
+
+    const response = await request(app).post('/api/household/invites').set('Authorization', 'Bearer token').send({ email: 'sam@example.com' });
+
+    expect(response.status).toBe(201);
+    expect(response.body.emailSent).toBe(false);
+    expect(response.body.inviteUrl).toContain('invite=');
+  });
+
+  it('rejects inviting yourself or an invalid address before touching the database', async () => {
+    const { app, rpc } = householdApp();
+
+    const own = await request(app).post('/api/household/invites').set('Authorization', 'Bearer token').send({ email: 'JOE@example.com' });
+    const invalid = await request(app).post('/api/household/invites').set('Authorization', 'Bearer token').send({ email: 'not-an-email' });
+
+    expect(own.status).toBe(400);
+    expect(invalid.status).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['household_not_found', 409],
+    ['household_full', 409],
+    ['invite_limit_reached', 429],
+  ])('maps %s from the invite function to %i', async (code, status) => {
+    const { app, fetchImpl } = householdApp({ rpc: vi.fn().mockResolvedValue({ data: null, error: { message: code } }) });
+
+    const response = await request(app).post('/api/household/invites').set('Authorization', 'Bearer token').send({ email: 'sam@example.com' });
+
+    expect(response.status).toBe(status);
+    expect(response.body.code).toBe(code);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('accepts an invite with the signed-in email and the token hash', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: { household_id: 'household-1', status: 'joined' }, error: null });
+    const { app } = householdApp({ rpc });
+    const token = 'a'.repeat(43);
+
+    const response = await request(app).post('/api/household/accept').set('Authorization', 'Bearer token').send({ token, replaceOwnFamily: true });
+
+    expect(response.status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith('accept_household_invite', {
+      p_user_id: 'user-1',
+      p_email: 'joe@example.com',
+      p_token_hash: hashInviteToken(token),
+      p_replace_own_family: true,
+    });
+  });
+
+  it.each([
+    ['invite_not_found', 404],
+    ['invite_expired', 410],
+    ['invite_email_mismatch', 403],
+    ['has_own_family', 409],
+    ['already_in_family', 409],
+  ])('explains %s when accepting fails', async (code, status) => {
+    const { app } = householdApp({ rpc: vi.fn().mockResolvedValue({ data: null, error: { message: code } }) });
+
+    const response = await request(app).post('/api/household/accept').set('Authorization', 'Bearer token').send({ token: 'b'.repeat(43) });
+
+    expect(response.status).toBe(status);
+    expect(response.body.code).toBe(code);
+  });
+
+  it('rejects a malformed invite token without calling the database', async () => {
+    const { app, rpc } = householdApp();
+
+    const response = await request(app).post('/api/household/accept').set('Authorization', 'Bearer token').send({ token: 'short' });
+
+    expect(response.status).toBe(404);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('lists the family with the partner email and any open invite', async () => {
+    const membersQuery = mockQuery({ data: [
+      { user_id: 'user-1', role: 'owner', created_at: '2026-12-01T00:00:00.000Z' },
+      { user_id: partnerId, role: 'partner', created_at: '2026-12-02T00:00:00.000Z' },
+    ], error: null });
+    const from = vi.fn()
+      .mockReturnValueOnce(mockQuery({ data: householdMembership, error: null }))
+      .mockReturnValueOnce(membersQuery)
+      .mockReturnValueOnce(mockQuery({ data: null, error: null }));
+    const getUserById = vi.fn().mockResolvedValue({ data: { user: { email: 'sam@example.com' } }, error: null });
+    const { app } = householdApp({ from, getUserById });
+
+    const response = await request(app).get('/api/household').set('Authorization', 'Bearer token');
+
+    expect(response.status).toBe(200);
+    expect(response.body.household).toEqual({
+      members: [
+        { id: 'user-1', role: 'owner', is_me: true, email: 'joe@example.com', joined_at: '2026-12-01T00:00:00.000Z' },
+        { id: partnerId, role: 'partner', is_me: false, email: 'sam@example.com', joined_at: '2026-12-02T00:00:00.000Z' },
+      ],
+      invite: null,
+    });
+    expect(membersQuery.eq).toHaveBeenCalledWith('household_id', 'household-1');
+    expect(getUserById).toHaveBeenCalledWith(partnerId);
+  });
+
+  it('returns no family before onboarding', async () => {
+    const { app } = householdApp({ from: vi.fn(() => mockQuery({ data: null, error: null })) });
+
+    const response = await request(app).get('/api/household').set('Authorization', 'Bearer token');
+
+    expect(response.body).toEqual({ household: null });
+  });
+
+  it('cancels only the open invite for the parent household', async () => {
+    const invitesQuery = mockQuery({ data: null, error: null });
+    const from = vi.fn((table: string) => table === 'household_members' ? mockQuery({ data: householdMembership, error: null }) : invitesQuery);
+    const { app } = householdApp({ from });
+
+    const response = await request(app).delete('/api/household/invites').set('Authorization', 'Bearer token');
+
+    expect(response.status).toBe(204);
+    expect(invitesQuery.eq).toHaveBeenCalledWith('household_id', 'household-1');
+    expect(invitesQuery.is).toHaveBeenCalledWith('accepted_at', null);
+  });
+
+  it('removes a partner through the trusted database function', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: null, error: null });
+    const { app } = householdApp({ rpc });
+
+    const removed = await request(app).delete(`/api/household/members/${partnerId}`).set('Authorization', 'Bearer token');
+
+    expect(removed.status).toBe(204);
+    expect(rpc).toHaveBeenCalledWith('remove_household_member', { p_user_id: 'user-1', p_member_id: partnerId });
+  });
+
+  it('reports a member outside the family as not found', async () => {
+    const { app } = householdApp({ rpc: vi.fn().mockResolvedValue({ data: null, error: { message: 'member_not_found' } }) });
+
+    const response = await request(app).delete(`/api/household/members/${partnerId}`).set('Authorization', 'Bearer token');
+
+    expect(response.status).toBe(404);
+  });
+
+  it('escapes the inviter and child names in the invite email', () => {
+    const message = partnerInviteEmail({ inviteUrl: 'https://cache.test/app?invite=x', inviterEmail: '<b>@x.com', childNickname: 'Mi&lo' });
+
+    expect(message.html).toContain('&lt;b&gt;@x.com');
+    expect(message.html).toContain('Mi&amp;lo');
+    expect(message.text).toContain('https://cache.test/app?invite=x');
   });
 });

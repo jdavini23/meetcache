@@ -66,6 +66,82 @@ describe('CacheApp', () => {
     window.history.replaceState(null, '', '/');
   });
 
+  it('keeps a partner invite through sign-in and strips it from the address bar', async () => {
+    window.localStorage.clear();
+    window.history.replaceState(null, '', `/app?email=sam%40example.com&invite=${'t'.repeat(43)}`);
+    render(<CacheApp />);
+
+    expect(await screen.findByText(/your partner invited you to share cache/i)).toBeInTheDocument();
+    expect(window.location.search).toBe('?email=sam%40example.com');
+    expect(window.localStorage.getItem('cache-partner-invite')).toBe('t'.repeat(43));
+    window.localStorage.clear();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('accepts a stored partner invite after sign-in and shows the shared family', async () => {
+    window.localStorage.setItem('cache-partner-invite', 'u'.repeat(43));
+    const fetchMock = vi.fn((url: string) => {
+      if (url === '/api/household/accept') return Promise.resolve(new Response(JSON.stringify({ result: { status: 'joined' } }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      if (url === '/api/household') return Promise.resolve(new Response(JSON.stringify({ household: { members: [
+        { id: 'user-1', role: 'partner', is_me: true, email: 'sam@example.com', joined_at: '2026-12-02T00:00:00.000Z' },
+        { id: 'user-2', role: 'owner', is_me: false, email: 'joe@example.com', joined_at: '2026-12-01T00:00:00.000Z' },
+      ], invite: null } }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      if (url === '/api/memories') return Promise.resolve(new Response(JSON.stringify({ memories: [
+        { id: 'memory-1', child_profile_id: 'profile-1', memory_type: 'helps', content: 'Singing helps at bedtime.', parent_action: 'accepted', added_by_me: false, created_at: '', updated_at: '' },
+      ], limit: 12 }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      return Promise.resolve(new Response(JSON.stringify({ suggestions: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    getSession.mockResolvedValue({ data: { session: { access_token: 'token', user: { id: 'user-1' } } } });
+    from.mockImplementation((table: string) => {
+      if (table === 'child_profiles') return queryResult(savedProfile);
+      if (table === 'conversations') return queryResult({ id: 'conversation-1', child_profile_id: 'profile-1', user_id: 'user-1' });
+      return queryResult([]);
+    });
+
+    render(<CacheApp />);
+
+    expect(await screen.findByText(/you joined your partner’s family/i)).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith('/api/household/accept', expect.objectContaining({ method: 'POST', body: JSON.stringify({ token: 'u'.repeat(43), replaceOwnFamily: false }) }));
+    expect(window.localStorage.getItem('cache-partner-invite')).toBeNull();
+    expect((await screen.findAllByText('joe@example.com')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Added by your partner')).length).toBeGreaterThan(0);
+  });
+
+  it('asks before replacing a parent’s own profile when they accept an invite', async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem('cache-partner-invite', 'v'.repeat(43));
+    const acceptBodies: string[] = [];
+    const fetchMock = vi.fn((url: string, options?: RequestInit) => {
+      if (url === '/api/household/accept') {
+        acceptBodies.push(options?.body as string);
+        return Promise.resolve(acceptBodies.length === 1
+          ? new Response(JSON.stringify({ error: 'You already set up a child profile.', code: 'has_own_family' }), { status: 409, headers: { 'Content-Type': 'application/json' } })
+          : new Response(JSON.stringify({ result: { status: 'joined' } }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      }
+      if (url === '/api/household') return Promise.resolve(new Response(JSON.stringify({ household: null }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      if (url === '/api/memories') return Promise.resolve(new Response(JSON.stringify({ memories: [], limit: 12 }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      return Promise.resolve(new Response(JSON.stringify({ suggestions: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    getSession.mockResolvedValue({ data: { session: { access_token: 'token', user: { id: 'user-1' } } } });
+    from.mockImplementation((table: string) => {
+      if (table === 'child_profiles') return queryResult(savedProfile);
+      if (table === 'conversations') return queryResult({ id: 'conversation-1', child_profile_id: 'profile-1', user_id: 'user-1' });
+      return queryResult([]);
+    });
+
+    render(<CacheApp />);
+
+    const dialog = await screen.findByRole('dialog', { name: /join your partner’s family/i });
+    expect(window.localStorage.getItem('cache-partner-invite')).toBe('v'.repeat(43));
+    await user.click(within(dialog).getByRole('button', { name: /join and replace mine/i }));
+
+    expect(await screen.findByText(/you joined your partner’s family/i)).toBeInTheDocument();
+    expect(JSON.parse(acceptBodies[1])).toEqual({ token: 'v'.repeat(43), replaceOwnFamily: true });
+    expect(window.localStorage.getItem('cache-partner-invite')).toBeNull();
+  });
+
   it('requests a magic link from the signed-out app', async () => {
     const user = userEvent.setup();
     signInWithOtp.mockResolvedValue({ error: null });
@@ -605,6 +681,7 @@ describe('CacheApp', () => {
       if (url.startsWith('/api/memory-suggestions')) return Promise.resolve(new Response(JSON.stringify({ suggestions: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
       if (url === '/api/product-events') return Promise.resolve(new Response(null, { status: 204 }));
       if (url === '/api/memories') return Promise.resolve(new Response(JSON.stringify({ memories: [], limit: 12 }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      if (url === '/api/household') return Promise.resolve(new Response(JSON.stringify({ household: null }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
       return new Promise<Response>((_resolve, reject) => {
       pendingRequests.push(options ?? {});
       options?.signal?.addEventListener('abort', () => reject(new DOMException('Request aborted', 'AbortError')));

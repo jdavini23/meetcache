@@ -9,13 +9,14 @@ import { logEvent } from './server/http.js';
 import { registerAccountRoutes } from './server/routes/account.js';
 import { registerChatRoutes } from './server/routes/chat.js';
 import { registerHealthRoutes } from './server/routes/health.js';
+import { registerHouseholdRoutes } from './server/routes/household.js';
 import { registerMemoriesRoutes } from './server/routes/memories.js';
 import { registerWebhooksRoutes } from './server/routes/webhooks.js';
 import type { AppDependencies } from './server/types.js';
 
 // Public surface used by the Vercel function (api/index.ts) and the tests.
 export { initServerSentry, waitlistAlertFromEnv } from './server/config.js';
-export { waitlistAlertEmail, waitlistInviteEmail } from './server/email.js';
+export { partnerInviteEmail, waitlistAlertEmail, waitlistInviteEmail } from './server/email.js';
 export { FirstResponseTimeoutError, isTransientGeminiError } from './server/errors.js';
 export { parseMemorySuggestions } from './server/memory.js';
 export { isContextSummaryRequest, isSimpleGreeting, isStalePendingRequest, isUrgentSafetyConcern, parseCoachingResponse } from './server/coaching.js';
@@ -65,6 +66,7 @@ export function createApp({
   registerWebhooksRoutes(app, context);
   registerMemoriesRoutes(app, context);
   registerAccountRoutes(app, context);
+  registerHouseholdRoutes(app, context);
   registerChatRoutes(app, context);
 
   return app;
