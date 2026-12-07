@@ -42,9 +42,11 @@ function mockQuery(result: QueryResult) {
   const query: Record<string, ReturnType<typeof vi.fn>> & PromiseLike<QueryResult> = {
     insert: vi.fn(),
     update: vi.fn(),
+    delete: vi.fn(),
     select: vi.fn(),
     eq: vi.fn(),
     neq: vi.fn(),
+    in: vi.fn(),
     lt: vi.fn(),
     gt: vi.fn(),
     is: vi.fn(),
@@ -56,7 +58,7 @@ function mockQuery(result: QueryResult) {
     then: (onfulfilled, onrejected) => Promise.resolve(result).then(onfulfilled, onrejected),
   } as never;
 
-  for (const method of ['insert', 'update', 'select', 'eq', 'neq', 'lt', 'gt', 'is', 'upsert', 'order', 'limit']) {
+  for (const method of ['insert', 'update', 'delete', 'select', 'eq', 'neq', 'in', 'lt', 'gt', 'is', 'upsert', 'order', 'limit']) {
     query[method].mockReturnValue(query);
   }
 
@@ -578,6 +580,84 @@ describe('POST /api/chat', () => {
       p_memory_suggestion_eligible: false,
       p_used_memory_ids: [],
     }));
+  });
+});
+
+describe('POST /api/chat/cancel', () => {
+  const clientRequestId = parentMessage.client_request_id;
+
+  it('rejects invalid request IDs before authentication', async () => {
+    const getUser = vi.fn();
+    const app = createApp(dependencies(getUser) as never);
+
+    const response = await request(app).post('/api/chat/cancel').set('Authorization', 'Bearer token').send({ clientRequestId: 'nope' });
+
+    expect(response.status).toBe(400);
+    expect(getUser).not.toHaveBeenCalled();
+  });
+
+  it('deletes the parent’s own unfinished message', async () => {
+    const deleteQuery = mockQuery({ data: [{ id: parentMessage.id }], error: null });
+    const app = createApp(authenticatedDependencies([deleteQuery]) as never);
+
+    const response = await request(app).post('/api/chat/cancel').set('Authorization', 'Bearer token').send({ clientRequestId });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ status: 'cancelled' });
+    expect(deleteQuery.delete).toHaveBeenCalled();
+    expect(deleteQuery.eq).toHaveBeenCalledWith('user_id', 'user-1');
+    expect(deleteQuery.eq).toHaveBeenCalledWith('role', 'parent');
+    expect(deleteQuery.eq).toHaveBeenCalledWith('client_request_id', clientRequestId);
+    expect(deleteQuery.in).toHaveBeenCalledWith('response_status', ['pending', 'failed']);
+  });
+
+  it('returns the saved reply when Cache had already finished', async () => {
+    const app = createApp(authenticatedDependencies([
+      mockQuery({ data: [], error: null }),
+      mockQuery({ data: { conversation_id: conversation.id }, error: null }),
+      mockQuery({ data: parentMessage, error: null }),
+      mockQuery({ data: assistantMessage, error: null }),
+      mockQuery({ data: [], error: null }),
+    ]) as never);
+
+    const response = await request(app).post('/api/chat/cancel').set('Authorization', 'Bearer token').send({ clientRequestId });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ status: 'completed', parentMessage, message: { ...assistantMessage, used_memories: [] } });
+  });
+
+  it('reports nothing to keep when the message was never saved', async () => {
+    const app = createApp(authenticatedDependencies([
+      mockQuery({ data: [], error: null }),
+      mockQuery({ data: null, error: null }),
+    ]) as never);
+
+    const response = await request(app).post('/api/chat/cancel').set('Authorization', 'Bearer token').send({ clientRequestId });
+
+    expect(response.body).toEqual({ status: 'cancelled' });
+  });
+
+  it('discards a reply that finishes after its message was stopped, without reporting an error', async () => {
+    const dependencies = authenticatedDependencies([
+      mockQuery({ data: profile, error: null }),
+      mockQuery({ data: conversation, error: null }),
+      mockQuery({ data: null, error: null }),
+      mockQuery({ data: parentMessage, error: null }),
+      mockQuery({ data: [], error: null }),
+      mockQuery({ data: [], error: null }),
+    ]);
+    dependencies.supabase.rpc.mockImplementation((name: string) => Promise.resolve(name === 'persist_assistant_message_with_memory_uses'
+      ? { data: null, error: new Error('Conversation or parent message not found') }
+      : { data: true, error: null }));
+    const captureException = vi.mocked(Sentry.captureException);
+    captureException.mockClear();
+    const app = createApp(dependencies as never);
+
+    const response = await request(app).post('/api/chat').set('Authorization', 'Bearer token')
+      .send({ message: parentMessage.content, clientRequestId });
+
+    expect(response.status).toBe(409);
+    expect(captureException).not.toHaveBeenCalled();
   });
 });
 

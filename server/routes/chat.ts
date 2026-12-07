@@ -18,6 +18,13 @@ import { serializeMemoryUses } from '../memory.js';
 import { historyWindowSize, readConversationSummary, refreshConversationSummary as refreshSummary } from '../summary.js';
 import type { AppContext, StoredMemory, StoredMessage, UsedMemory } from '../types.js';
 
+// persist_assistant_message_with_memory_uses raises this when the parent message
+// was deleted by /api/chat/cancel while the reply was being written.
+function isCancelledReplyError(error: unknown) {
+  return typeof error === 'object' && error !== null
+    && (error as { message?: unknown }).message === 'Conversation or parent message not found';
+}
+
 export function registerChatRoutes(app: express.Express, context: AppContext) {
   const {
     supabase,
@@ -72,6 +79,49 @@ export function registerChatRoutes(app: express.Express, context: AppContext) {
     .eq('id', parentMessageId);
   if (error) throw error;
   }
+
+  // The parent stopped a reply. Their message is deleted so they can rephrase it,
+  // and a reply still being written is discarded when it tries to save
+  // (persisting it requires the parent message). A reply that already finished
+  // is returned instead, since it is already in the conversation.
+  app.post('/api/chat/cancel', async (request, response) => {
+  const clientRequestId = typeof request.body?.clientRequestId === 'string' ? request.body.clientRequestId : '';
+  if (!uuidPattern.test(clientRequestId)) return sendError(response, 400, 'Please refresh Cache and try again.');
+  const authenticated = await getAuthenticatedUser(request, response, supabase);
+  if (!authenticated) return;
+  const userId = authenticated.user.id;
+  try {
+    const { data: deletedMessages, error: deleteError } = await supabase.from('messages')
+      .delete()
+      .eq('user_id', userId)
+      .eq('role', 'parent')
+      .eq('client_request_id', clientRequestId)
+      .in('response_status', ['pending', 'failed'])
+      .select('id');
+    if (deleteError) throw deleteError;
+    if (deletedMessages?.length) {
+      logEvent('chat_request_cancelled', response.locals.requestId);
+      return response.status(200).json({ status: 'cancelled' });
+    }
+
+    const { data: savedParentMessage, error: savedParentError } = await supabase.from('messages')
+      .select('conversation_id')
+      .eq('user_id', userId)
+      .eq('role', 'parent')
+      .eq('client_request_id', clientRequestId)
+      .maybeSingle();
+    if (savedParentError) throw savedParentError;
+    // Nothing was saved yet, so there is nothing to keep.
+    if (!savedParentMessage) return response.status(200).json({ status: 'cancelled' });
+    const saved = await findChatResponse(savedParentMessage.conversation_id, clientRequestId);
+    if (!saved?.assistantMessage) return response.status(200).json({ status: 'cancelled' });
+    return response.status(200).json({ status: 'completed', parentMessage: saved.parentMessage, message: saved.assistantMessage });
+  } catch (error) {
+    Sentry.captureException(error, { tags: { event: 'chat_cancel_failed', requestId: response.locals.requestId } });
+    logEvent('chat_cancel_failed', response.locals.requestId);
+    return sendError(response, 500, 'Cache couldn’t stop that reply.');
+  }
+  });
 
   app.post('/api/chat', async (request, response) => {
   const message = typeof request.body?.message === 'string' ? request.body.message.trim() : '';
@@ -414,6 +464,12 @@ export function registerChatRoutes(app: express.Express, context: AppContext) {
     await refreshSummary();
     return response.status(200).json(result);
   } catch (error) {
+    if (isCancelledReplyError(error)) {
+      // The parent stopped this reply and their message is gone, so it is not saved.
+      logEvent('chat_reply_discarded_after_cancel', response.locals.requestId);
+      if (streamStarted) return response.end();
+      return sendError(response, 409, 'This message was stopped.');
+    }
     if (parentMessage && !responseSaved) {
       try {
         await markChatRequest(parentMessage.id, 'failed');
