@@ -69,3 +69,24 @@ test('the privacy page explains account data controls', async ({ page }) => {
   await expect(page.getByRole('heading', { name: /privacy and your data/i })).toBeVisible();
   await expect(page.getByText(/download a copy of your saved context and chat history/i)).toBeVisible();
 });
+
+test('a care guide link opens without signing in and stays out of search', async ({ page }) => {
+  const token = 'a'.repeat(43);
+  await page.route(`**/api/g/${token}`, async (route) => {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ guide: {
+      recipient_label: 'Grandma Jo',
+      sender_name: 'Sam',
+      nickname: 'Leo',
+      birth_month: 1,
+      birth_year: 2023,
+      pronouns: null,
+      basics: { allergies: 'Peanuts' },
+      items: [{ section: 'helps', text: 'Two pajama choices, one book, lights out.' }],
+    } }) });
+  });
+  await page.goto(`/g/${token}`);
+
+  await expect(page.getByRole('heading', { name: 'Caring for Leo' })).toBeVisible();
+  await expect(page.getByText('Peanuts')).toBeVisible();
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
+});

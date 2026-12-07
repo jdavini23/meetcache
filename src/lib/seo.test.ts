@@ -15,6 +15,10 @@ describe('pageMetaFor', () => {
     expect(pageMetaFor('/app/settings').noindex).toBe(true);
     expect(pageMetaFor('/apple').noindex).toBe(false);
   });
+
+  it('keeps care guide links out of the index', () => {
+    expect(pageMetaFor(`/g/${'a'.repeat(43)}`)).toMatchObject({ canonical: 'https://www.meetcache.com/', noindex: true });
+  });
 });
 
 describe('applyPageMeta', () => {

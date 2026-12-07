@@ -25,7 +25,10 @@ export function initServerSentry(env: NodeJS.ProcessEnv = process.env) {
         event.request.data = undefined;
         event.request.headers = {};
         event.request.cookies = undefined;
+        // Care guide tokens are credentials carried in the path.
+        if (event.request.url) event.request.url = event.request.url.replace(/\/g\/[^/?#]+/, '/g/[token]');
       }
+      if (event.transaction) event.transaction = event.transaction.replace(/\/g\/[^/?#\s]+/, '/g/[token]');
       event.user = undefined;
       return event;
     },

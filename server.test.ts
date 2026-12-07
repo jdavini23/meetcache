@@ -1793,3 +1793,210 @@ describe('shared family', () => {
     expect(message.text).toContain('https://cache.test/app?invite=x');
   });
 });
+
+describe('care guides', () => {
+  const guideId = '7c1d2e3f-4a5b-4c6d-8e7f-8091a2b3c4d5';
+  const memoryId = '2fe77944-ee05-4dd1-a589-92699b6e2278';
+  const parent = vi.fn().mockResolvedValue({ data: { user: { id: 'user-1', email: 'joe@example.com' } }, error: null });
+  const guideRow = {
+    id: guideId,
+    user_id: 'user-1',
+    recipient_label: 'Grandma Jo',
+    sender_name: 'Joe',
+    expires_at: null,
+    revoked_at: null,
+    basics: { allergies: 'Peanuts' },
+    open_count: 0,
+    last_opened_at: null,
+    created_at: '2026-12-07T00:00:00.000Z',
+    updated_at: '2026-12-07T00:00:00.000Z',
+    care_guide_items: [
+      { memory_id: memoryId, profile_field: null, section: 'helps', display_text: 'Offer two pajama choices.', position: 1 },
+      { memory_id: null, profile_field: 'routines', section: 'routine', display_text: 'Bath at 7.', position: 0 },
+    ],
+  };
+
+  function guidesApp({ rpc = vi.fn(), from = vi.fn((table: string) => table === 'household_members'
+    ? mockQuery({ data: householdMembership, error: null })
+    : mockQuery({ data: guideRow, error: null })) } = {}) {
+    const app = createApp({
+      supabase: { auth: { getUser: parent }, rpc, from },
+      gemini: {},
+      geminiModel: 'test-model',
+      waitlistAlert: { appUrl: 'https://cache.test/' },
+    } as never);
+    return { app, rpc, from };
+  }
+
+  const validBody = {
+    recipientLabel: ' Grandma Jo ',
+    senderName: 'Joe',
+    duration: 'day',
+    basics: { allergies: ' Peanuts ', doctor: '  ' },
+    items: [{ profileField: 'routines', text: 'Bath at 7.' }, { memoryId, text: ' Offer two pajama choices. ' }],
+  };
+
+  it('creates a guide, stores only the token hash, and returns the link once', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: guideId, error: null });
+    const { app } = guidesApp({ rpc });
+
+    const response = await request(app).post('/api/guides').set('Authorization', 'Bearer token').send(validBody);
+
+    expect(response.status).toBe(201);
+    const token = response.body.guideUrl.match(/^https:\/\/cache\.test\/g\/([A-Za-z0-9_-]{43})$/)?.[1];
+    expect(token).toBeTruthy();
+    const [name, args] = rpc.mock.calls[0];
+    expect(name).toBe('create_care_guide');
+    expect(args).toMatchObject({
+      p_user_id: 'user-1',
+      p_token_hash: hashInviteToken(token),
+      p_recipient_label: 'Grandma Jo',
+      p_sender_name: 'Joe',
+      p_basics: { allergies: 'Peanuts' },
+      p_items: [{ profile_field: 'routines', display_text: 'Bath at 7.' }, { memory_id: memoryId, display_text: 'Offer two pajama choices.' }],
+    });
+    const hoursUntilExpiry = (new Date(args.p_expires_at).getTime() - Date.now()) / 3_600_000;
+    expect(hoursUntilExpiry).toBeGreaterThan(23.9);
+    expect(hoursUntilExpiry).toBeLessThanOrEqual(24);
+    expect(JSON.stringify(response.body.guide)).not.toContain('token_hash');
+    expect(response.body.guide.items.map((item: { section: string }) => item.section)).toEqual(['routine', 'helps']);
+    expect(response.body.guide.created_by_me).toBe(true);
+  });
+
+  it.each([
+    [{ ...validBody, recipientLabel: '  ' }],
+    [{ ...validBody, basics: { ssn: '123' } }],
+    [{ ...validBody, duration: 'forever' }],
+    [{ ...validBody, items: [{ memoryId: 'not-a-uuid', text: 'x' }] }],
+    [{ ...validBody, items: [{ profileField: 'email', text: 'x' }] }],
+    [{ ...validBody, items: [{ profileField: 'routines', memoryId, text: 'x' }] }],
+    [{ ...validBody, items: [{ profileField: 'routines', text: ' ' }] }],
+  ])('rejects an invalid guide before touching the database', async (body) => {
+    const { app, rpc } = guidesApp();
+
+    const response = await request(app).post('/api/guides').set('Authorization', 'Bearer token').send(body);
+
+    expect(response.status).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['memory_not_found', 400],
+    ['household_not_found', 409],
+    ['guide_limit_reached', 429],
+  ])('maps %s from the database', async (code, status) => {
+    const { app } = guidesApp({ rpc: vi.fn().mockResolvedValue({ data: null, error: { message: code } }) });
+
+    const response = await request(app).post('/api/guides').set('Authorization', 'Bearer token').send(validBody);
+
+    expect(response.status).toBe(status);
+    expect(response.body.code).toBe(code);
+  });
+
+  it('lists the family’s guides', async () => {
+    const guidesQuery = mockQuery({ data: [{ ...guideRow, user_id: 'user-2' }], error: null });
+    const from = vi.fn((table: string) => table === 'household_members' ? mockQuery({ data: householdMembership, error: null }) : guidesQuery);
+    const { app } = guidesApp({ from });
+
+    const response = await request(app).get('/api/guides').set('Authorization', 'Bearer token');
+
+    expect(response.status).toBe(200);
+    expect(guidesQuery.eq).toHaveBeenCalledWith('household_id', 'household-1');
+    expect(response.body.guides).toHaveLength(1);
+    expect(response.body.guides[0]).toMatchObject({ recipient_label: 'Grandma Jo', created_by_me: false });
+    expect(response.body.guides[0]).not.toHaveProperty('user_id');
+  });
+
+  it('edits a guide and can switch it to last until turned off', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: guideId, error: null });
+    const { app } = guidesApp({ rpc });
+
+    const response = await request(app).patch(`/api/guides/${guideId}`).set('Authorization', 'Bearer token').send({ recipientLabel: 'Grandma', duration: 'never' });
+
+    expect(response.status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith('update_care_guide', {
+      p_user_id: 'user-1',
+      p_guide_id: guideId,
+      p_recipient_label: 'Grandma',
+      p_sender_name: null,
+      p_basics: null,
+      p_items: null,
+      p_set_expiry: true,
+      p_expires_at: null,
+      p_revoke: false,
+    });
+  });
+
+  it('turns a guide off', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: guideId, error: null });
+    const { app } = guidesApp({ rpc });
+
+    const response = await request(app).patch(`/api/guides/${guideId}`).set('Authorization', 'Bearer token').send({ revoked: true });
+
+    expect(response.status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith('update_care_guide', expect.objectContaining({ p_guide_id: guideId, p_revoke: true, p_set_expiry: false }));
+  });
+
+  it('returns 404 for a guide outside the family', async () => {
+    const { app } = guidesApp({ rpc: vi.fn().mockResolvedValue({ data: null, error: { message: 'guide_not_found' } }) });
+
+    const response = await request(app).patch(`/api/guides/${guideId}`).set('Authorization', 'Bearer token').send({ recipientLabel: 'x' });
+
+    expect(response.status).toBe(404);
+  });
+
+  describe('GET /api/g/:token', () => {
+    const token = 'g'.repeat(43);
+    const shared = { recipient_label: 'Grandma Jo', nickname: 'Milo', basics: {}, items: [] };
+
+    it('renders the guide without a login and without caching', async () => {
+      const rpc = vi.fn((name: string, _args?: unknown) => Promise.resolve(name === 'open_care_guide' ? { data: shared, error: null } : { data: true, error: null }));
+      const { app } = guidesApp({ rpc });
+      parent.mockClear();
+
+      const response = await request(app).get(`/api/g/${token}`).set('X-Forwarded-For', '203.0.113.9, 10.0.0.1');
+
+      expect(response.status).toBe(200);
+      expect(response.body.guide).toEqual(shared);
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.headers['x-robots-tag']).toBe('noindex, nofollow');
+      expect(response.headers['referrer-policy']).toBe('no-referrer');
+      expect(rpc).toHaveBeenCalledWith('open_care_guide', { p_token_hash: hashInviteToken(token) });
+      const keys = rpc.mock.calls.filter(([name]) => name === 'consume_guide_rate_limit').map(([, args]) => (args as { p_key: string }).p_key);
+      expect(keys).toHaveLength(2);
+      expect(keys.some((key) => key.startsWith('token:'))).toBe(true);
+      expect(keys.some((key) => key.startsWith('ip:') && !key.includes('203.0.113.9'))).toBe(true);
+      expect(parent).not.toHaveBeenCalled();
+    });
+
+    it('says the guide is no longer shared when it is off, expired or unknown', async () => {
+      const rpc = vi.fn((name: string) => Promise.resolve(name === 'open_care_guide' ? { data: null, error: null } : { data: true, error: null }));
+      const { app } = guidesApp({ rpc });
+
+      const response = await request(app).get(`/api/g/${token}`);
+
+      expect(response.status).toBe(404);
+      expect(response.body).toMatchObject({ error: 'This guide is no longer shared.', code: 'guide_unavailable' });
+    });
+
+    it('rejects a malformed token without a lookup', async () => {
+      const { app, rpc } = guidesApp();
+
+      const response = await request(app).get('/api/g/short');
+
+      expect(response.status).toBe(404);
+      expect(rpc).not.toHaveBeenCalled();
+    });
+
+    it('rate-limits heavy use of one link', async () => {
+      const rpc = vi.fn((name: string, args: { p_key?: string }) => Promise.resolve({ data: !(name === 'consume_guide_rate_limit' && args.p_key?.startsWith('token:')), error: null }));
+      const { app } = guidesApp({ rpc: rpc as never });
+
+      const response = await request(app).get(`/api/g/${token}`);
+
+      expect(response.status).toBe(429);
+      expect(response.headers['retry-after']).toBe('3600');
+      expect(rpc).not.toHaveBeenCalledWith('open_care_guide', expect.anything());
+    });
+  });
+});
