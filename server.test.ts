@@ -1863,6 +1863,17 @@ describe('care guides', () => {
     expect(response.body.guide.created_by_me).toBe(true);
   });
 
+  it('accepts a guide larger than the default request limit', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: guideId, error: null });
+    const { app } = guidesApp({ rpc });
+    const items = Array.from({ length: 12 }, (_, index) => ({ memoryId: `2fe77944-ee05-4dd1-a589-92699b6e22${String(index).padStart(2, '0')}`, text: 'x'.repeat(2000) }));
+
+    const response = await request(app).post('/api/guides').set('Authorization', 'Bearer token').send({ ...validBody, items });
+
+    expect(response.status).toBe(201);
+    expect(rpc.mock.calls[0][1].p_items).toHaveLength(12);
+  });
+
   it.each([
     [{ ...validBody, recipientLabel: '  ' }],
     [{ ...validBody, basics: { ssn: '123' } }],

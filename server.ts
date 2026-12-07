@@ -62,6 +62,8 @@ export function createApp({
     response.setHeader('X-Request-ID', requestId);
     next();
   });
+  // A care guide can carry up to 60 reworded items, so it gets a larger body limit.
+  app.use('/api/guides', express.json({ limit: '256kb' }));
   app.use(express.json({ limit: '20kb' }));
 
   registerHealthRoutes(app, context);
