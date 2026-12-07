@@ -22,9 +22,15 @@ if (sentryDsn) {
         event.request.cookies = undefined;
       }
       event.user = undefined;
+      if (event.request?.url) event.request.url = event.request.url.replace(/\/g\/[^/?#]+/, '/g/[token]');
       return event;
     },
     beforeBreadcrumb(breadcrumb) {
+      if (breadcrumb.category === 'navigation' && breadcrumb.data) {
+        for (const key of ['from', 'to']) {
+          if (typeof breadcrumb.data[key] === 'string') breadcrumb.data[key] = breadcrumb.data[key].replace(/\/g\/[^/?#]+/, '/g/[token]');
+        }
+      }
       return breadcrumb.category === 'xhr' || breadcrumb.category === 'fetch' ? null : breadcrumb;
     },
   });

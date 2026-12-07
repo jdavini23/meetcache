@@ -8,6 +8,7 @@ import { initServerSentry, positiveInteger, required, waitlistAlertFromEnv } fro
 import { logEvent } from './server/http.js';
 import { registerAccountRoutes } from './server/routes/account.js';
 import { registerChatRoutes } from './server/routes/chat.js';
+import { registerGuidesRoutes } from './server/routes/guides.js';
 import { registerHealthRoutes } from './server/routes/health.js';
 import { registerHouseholdRoutes } from './server/routes/household.js';
 import { registerMemoriesRoutes } from './server/routes/memories.js';
@@ -19,6 +20,7 @@ export { initServerSentry, waitlistAlertFromEnv } from './server/config.js';
 export { partnerInviteEmail, waitlistAlertEmail, waitlistInviteEmail } from './server/email.js';
 export { FirstResponseTimeoutError, isTransientGeminiError } from './server/errors.js';
 export { parseMemorySuggestions } from './server/memory.js';
+export { parseGuideInput } from './server/routes/guides.js';
 export { isContextSummaryRequest, isSimpleGreeting, isStalePendingRequest, isUrgentSafetyConcern, parseCoachingResponse } from './server/coaching.js';
 export { readConversationSummary, summaryPrompt } from './server/summary.js';
 export type { WaitlistAlertConfig } from './server/types.js';
@@ -60,6 +62,8 @@ export function createApp({
     response.setHeader('X-Request-ID', requestId);
     next();
   });
+  // A care guide can carry up to 60 reworded items, so it gets a larger body limit.
+  app.use('/api/guides', express.json({ limit: '256kb' }));
   app.use(express.json({ limit: '20kb' }));
 
   registerHealthRoutes(app, context);
@@ -67,6 +71,7 @@ export function createApp({
   registerMemoriesRoutes(app, context);
   registerAccountRoutes(app, context);
   registerHouseholdRoutes(app, context);
+  registerGuidesRoutes(app, context);
   registerChatRoutes(app, context);
 
   return app;

@@ -682,6 +682,7 @@ describe('CacheApp', () => {
       if (url === '/api/product-events') return Promise.resolve(new Response(null, { status: 204 }));
       if (url === '/api/memories') return Promise.resolve(new Response(JSON.stringify({ memories: [], limit: 12 }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
       if (url === '/api/household') return Promise.resolve(new Response(JSON.stringify({ household: null }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      if (url === '/api/guides') return Promise.resolve(new Response(JSON.stringify({ guides: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
       return new Promise<Response>((_resolve, reject) => {
       pendingRequests.push(options ?? {});
       options?.signal?.addEventListener('abort', () => reject(new DOMException('Request aborted', 'AbortError')));
