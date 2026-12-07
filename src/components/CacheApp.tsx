@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode, RefObject } from 'react';
-import { AlertCircle, ArrowRight, ChevronDown, ChevronUp, Info, Loader2, Lock, LogOut, Mail, Pencil, Send, Sparkles, X } from 'lucide-react';
+import { AlertCircle, ArrowRight, ChevronDown, ChevronUp, Info, Loader2, Lock, LogOut, Mail, Pencil, Send, Sparkles, Square, X } from 'lucide-react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import { formatChildAge, isChildAgeSupported } from '../lib/childAge';
@@ -159,7 +159,67 @@ class ChatRequestError extends Error {
   }
 }
 
-const wait = (duration: number) => new Promise((resolve) => window.setTimeout(resolve, duration));
+// Thrown when the parent taps Stop, so the request loop ends instead of retrying.
+class ChatStoppedError extends Error {
+  constructor() {
+    super('The parent stopped this reply.');
+    this.name = 'ChatStoppedError';
+  }
+}
+
+// Resolves early when the signal aborts, so Stop never waits out a poll interval.
+const wait = (duration: number, signal?: AbortSignal) => new Promise<void>((resolve) => {
+  const timer = window.setTimeout(resolve, duration);
+  signal?.addEventListener('abort', () => { window.clearTimeout(timer); resolve(); }, { once: true });
+});
+
+// Unsent messages are kept on this device per parent and child, and removed on sign-out.
+const CHAT_DRAFT_STORAGE_PREFIX = 'cache-chat-draft:';
+
+function readChatDraft(key: string) {
+  try { return window.localStorage.getItem(key) ?? ''; } catch { return ''; }
+}
+
+function writeChatDraft(key: string, value: string) {
+  try {
+    if (value.trim()) window.localStorage.setItem(key, value.slice(0, 4000));
+    else window.localStorage.removeItem(key);
+  } catch { /* storage unavailable */ }
+}
+
+export function clearChatDrafts() {
+  try {
+    const keys: string[] = [];
+    for (let index = 0; index < window.localStorage.length; index += 1) {
+      const key = window.localStorage.key(index);
+      if (key?.startsWith(CHAT_DRAFT_STORAGE_PREFIX)) keys.push(key);
+    }
+    keys.forEach((key) => window.localStorage.removeItem(key));
+  } catch { /* storage unavailable */ }
+}
+
+const COARSE_POINTER_QUERY = '(pointer: coarse)';
+
+function matchesCoarsePointer() {
+  try { return window.matchMedia?.(COARSE_POINTER_QUERY).matches ?? false; } catch { return false; }
+}
+
+// Phones and tablets: Return adds a line, because their keyboards have no Shift+Enter habit.
+function useCoarsePointer() {
+  const [coarse, setCoarse] = useState(matchesCoarsePointer);
+  useEffect(() => {
+    let query: MediaQueryList | undefined;
+    try { query = window.matchMedia?.(COARSE_POINTER_QUERY); } catch { return; }
+    if (!query?.addEventListener) return;
+    const update = () => setCoarse(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
+  return coarse;
+}
+
+// The composer grows with its text up to this share of the screen, then scrolls.
+const COMPOSER_MAX_VIEWPORT_SHARE = 0.4;
 
 function useModalFocus(
   isOpen: boolean,
@@ -570,6 +630,10 @@ export default function CacheApp() {
   const [signInResult, setSignInResult] = useState<'idle' | 'sending' | 'sent' | 'invite-only' | 'error'>('idle');
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const stopControllerRef = useRef<AbortController | null>(null);
+  const restoredDraftKeyRef = useRef<string | null>(null);
+  const coarsePointer = useCoarsePointer();
   const loadedUserIdRef = useRef<string | null>(null);
   const [streamingReply, setStreamingReply] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -896,6 +960,9 @@ export default function CacheApp() {
       if (nextSession) loadAccountOnce(nextSession);
       else {
         loadedUserIdRef.current = null;
+        clearChatDrafts();
+        restoredDraftKeyRef.current = null;
+        setDraft('');
         setProfile(null); setMessages([]); setMemorySuggestions({}); setMemories([]); setHousehold(null);
         setAppState(accountDeletedRef.current ? 'deleted' : 'signed-out');
       }
@@ -922,6 +989,29 @@ export default function CacheApp() {
     }
   }, [messages.length, sending, streamingReply]);
 
+  const draftStorageKey = session && profile ? `${CHAT_DRAFT_STORAGE_PREFIX}${session.user.id}:${profile.id}` : null;
+  useEffect(() => {
+    if (!draftStorageKey || appState !== 'ready') return;
+    if (restoredDraftKeyRef.current !== draftStorageKey) {
+      // Restore first; saving the still-empty composer now would erase the draft.
+      restoredDraftKeyRef.current = draftStorageKey;
+      const savedDraft = readChatDraft(draftStorageKey);
+      if (savedDraft) setDraft((current) => current.trim() ? current : savedDraft);
+      return;
+    }
+    writeChatDraft(draftStorageKey, draft);
+  }, [draftStorageKey, appState, draft]);
+
+  useLayoutEffect(() => {
+    const input = messageInputRef.current;
+    if (!input) return;
+    input.style.height = 'auto';
+    if (!input.scrollHeight) { input.style.height = ''; return; }
+    const maxHeight = Math.max(96, Math.round(window.innerHeight * COMPOSER_MAX_VIEWPORT_SHARE));
+    input.style.height = `${Math.min(input.scrollHeight, maxHeight)}px`;
+    input.style.overflowY = input.scrollHeight > maxHeight ? 'auto' : 'hidden';
+  }, [draft, appState]);
+
   useModalFocus(contextOpen, contextDrawerRef, closeContext, drawerFocusMemories ? mobileMemoryHeadingRef : undefined);
   useModalFocus(accountOpen, accountDialogRef, closeAccount, accountCloseButtonRef, accountButtonRef);
   useModalFocus(editing, editDialogRef, closeEditing, editCloseButtonRef, editButtonRef);
@@ -940,12 +1030,15 @@ export default function CacheApp() {
     setConversation(data as Conversation); setMessages([]); setAppState('ready');
   };
 
-  const requestChatResponse = async (content: string, clientRequestId: string, onDelta: (text: string | null) => void) => {
+  const requestChatResponse = async (content: string, clientRequestId: string, onDelta: (text: string | null) => void, stopSignal: AbortSignal) => {
     const startedAt = Date.now();
     let lastRequestId: string | undefined;
     while (Date.now() - startedAt < CHAT_REQUEST_TIMEOUT_MS) {
+      if (stopSignal.aborted) throw new ChatStoppedError();
       let response: Response;
       const controller = new AbortController();
+      // The stop signal lives only as long as this message, so the listener needs no cleanup.
+      stopSignal.addEventListener('abort', () => controller.abort(), { once: true });
       const remainingTime = CHAT_REQUEST_TIMEOUT_MS - (Date.now() - startedAt);
       const abortTimer = window.setTimeout(
         () => controller.abort(),
@@ -963,7 +1056,8 @@ export default function CacheApp() {
           signal: controller.signal,
         });
       } catch {
-        await wait(CHAT_POLL_INTERVAL_MS);
+        if (stopSignal.aborted) throw new ChatStoppedError();
+        await wait(CHAT_POLL_INTERVAL_MS, stopSignal);
         continue;
       } finally {
         window.clearTimeout(abortTimer);
@@ -985,9 +1079,10 @@ export default function CacheApp() {
           window.clearTimeout(streamTimer);
         }
         if (outcome.type === 'done') return outcome.body;
+        if (stopSignal.aborted) throw new ChatStoppedError();
         if (outcome.type === 'error') throw new ChatRequestError(outcome.error, outcome.requestId ?? lastRequestId);
         onDelta(null);
-        await wait(CHAT_POLL_INTERVAL_MS);
+        await wait(CHAT_POLL_INTERVAL_MS, stopSignal);
         continue;
       }
       let body: ChatResponseBody = {};
@@ -995,12 +1090,13 @@ export default function CacheApp() {
         try {
           body = await response.json() as typeof body;
         } catch {
+          if (stopSignal.aborted) throw new ChatStoppedError();
           throw new ChatRequestError('Something went wrong on our end. Your message is still here. Try again.', lastRequestId);
         }
       }
 
       if (response.status === 202 && body.status === 'processing') {
-        await wait(CHAT_POLL_INTERVAL_MS);
+        await wait(CHAT_POLL_INTERVAL_MS, stopSignal);
         continue;
       }
       if (response.status === 429) {
@@ -1062,9 +1158,48 @@ export default function CacheApp() {
     }
   };
 
+  const placeChatReply = (body: ChatResponseBody, pendingMessageId: string) => {
+    setMessages((current) => {
+      // A retry after a reload finds the saved parent message instead of the optimistic one.
+      const replaced = new Set([pendingMessageId, body.parentMessage!.id, body.message!.id]);
+      const parentIndex = current.findIndex((message) => replaced.has(message.id));
+      const remaining = current.filter((message) => !replaced.has(message.id));
+      if (parentIndex === -1) return [...remaining, body.parentMessage!, body.message!];
+      return [...remaining.slice(0, parentIndex), body.parentMessage!, body.message!, ...remaining.slice(parentIndex)];
+    });
+  };
+
+  // Asks the server to drop a stopped message. Returns the saved reply if it had
+  // already finished, 'cancelled' when the message is gone, or null on failure.
+  const cancelChatRequest = async (clientRequestId: string): Promise<ChatResponseBody | 'cancelled' | null> => {
+    try {
+      const response = await fetch('/api/chat/cancel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token ?? ''}` },
+        body: JSON.stringify({ clientRequestId }),
+      });
+      if (!response.ok) return null;
+      const body = await response.json() as ChatResponseBody;
+      if (body.status === 'cancelled') return 'cancelled';
+      if (body.status === 'completed' && body.parentMessage && body.message) return body;
+      return null;
+    } catch {
+      return null;
+    }
+  };
+
+  const stopReply = () => {
+    if (!stopControllerRef.current || stopControllerRef.current.signal.aborted) return;
+    setStopping(true);
+    setStreamingReply(null);
+    stopControllerRef.current.abort();
+  };
+
   const sendChatMessage = async (content: string, clientRequestId: string, showOptimisticMessage: boolean) => {
     if (!session || sendLock.current) return false;
     const pendingMessageId = `pending-${clientRequestId}`;
+    const stopController = new AbortController();
+    stopControllerRef.current = stopController;
     sendLock.current = true;
     setSending(true); setNotice(''); setFailedChatRequest(null);
     if (showOptimisticMessage) {
@@ -1079,24 +1214,39 @@ export default function CacheApp() {
     }
     try {
       const body = await requestChatResponse(content, clientRequestId, (text) => {
+        if (stopController.signal.aborted) return;
         setStreamingReply((current) => (text === null ? null : (current ?? '') + text));
-      });
-      setMessages((current) => {
-        // A retry after a reload finds the saved parent message instead of the optimistic one.
-        const replaced = new Set([pendingMessageId, body.parentMessage!.id, body.message!.id]);
-        const parentIndex = current.findIndex((message) => replaced.has(message.id));
-        const remaining = current.filter((message) => !replaced.has(message.id));
-        if (parentIndex === -1) return [...remaining, body.parentMessage!, body.message!];
-        return [...remaining.slice(0, parentIndex), body.parentMessage!, body.message!, ...remaining.slice(parentIndex)];
-      });
+      }, stopController.signal);
+      placeChatReply(body, pendingMessageId);
       if (body.message?.memory_suggestion_eligible) void requestMemorySuggestions(body.message.id);
       return true;
     } catch (error) {
+      if (error instanceof ChatStoppedError) {
+        const cancelled = await cancelChatRequest(clientRequestId);
+        if (cancelled === 'cancelled') {
+          // The message is gone, so it goes back into the composer to rephrase.
+          setMessages((current) => current.filter((message) => message.id !== pendingMessageId && message.client_request_id !== clientRequestId));
+          setDraft((current) => current.trim() ? current : content);
+          messageInputRef.current?.focus();
+          return false;
+        }
+        if (cancelled) {
+          // Cache had already finished, so the reply is shown rather than lost.
+          placeChatReply(cancelled, pendingMessageId);
+          return true;
+        }
+        setFailedChatRequest({ content, clientRequestId });
+        setNotice('Cache couldn’t stop that reply. Tap Try again to see it. Your message won’t be sent twice.');
+        return false;
+      }
       setFailedChatRequest({ content, clientRequestId });
       const requestId = error instanceof ChatRequestError ? error.requestId : undefined;
       setNotice(`${error instanceof Error ? error.message : 'Cache could not respond just now. Your message is still here. Please try again.'}${requestId ? `\nIf this keeps happening, email hello@meetcache.com with this code: ${requestId}` : ''}`);
       return false;
-    } finally { sendLock.current = false; setSending(false); setStreamingReply(null); }
+    } finally {
+      if (stopControllerRef.current === stopController) stopControllerRef.current = null;
+      sendLock.current = false; setSending(false); setStopping(false); setStreamingReply(null);
+    }
   };
 
   const downloadData = async () => {
@@ -1135,6 +1285,7 @@ export default function CacheApp() {
       }
       if (!response.ok) throw new Error('Cache could not delete your account right now.');
       accountDeletedRef.current = true;
+      clearChatDrafts();
       try {
         await supabase.auth.signOut({ scope: 'local' });
       } catch {
@@ -1164,7 +1315,7 @@ export default function CacheApp() {
   };
 
   const handleComposerKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return;
+    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || coarsePointer) return;
     event.preventDefault();
     submitDraft();
   };
@@ -1298,8 +1449,10 @@ export default function CacheApp() {
             {notice && <div className="mb-3 flex items-start justify-between gap-3 rounded-xl border border-red-700/15 bg-red-50 px-3 py-2.5 text-sm text-red-800" role="alert"><span className="whitespace-pre-line">{notice}</span>{failedChatRequest && <button type="button" onClick={() => void sendChatMessage(failedChatRequest.content, failedChatRequest.clientRequestId, false)} className="shrink-0 font-semibold underline underline-offset-2">Try again</button>}</div>}
           <form onSubmit={sendMessage} className="chat-composer flex shrink-0 items-end gap-3 rounded-2xl border border-ink/10 bg-cream p-2 transition focus-within:border-terracotta/40 focus-within:ring-2 focus-within:ring-terracotta/20">
             <label className="sr-only" htmlFor="chat-message">Message Cache</label>
-            <div className="min-w-0 flex-1"><textarea ref={messageInputRef} id="chat-message" value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={handleComposerKeyDown} className="min-h-12 max-h-32 w-full resize-none bg-transparent px-2 py-2 text-sm text-ink outline-none placeholder:text-ink/45" placeholder={`What’s going on with ${profile?.nickname ?? ''}?`} maxLength={4000} required aria-describedby="chat-keyboard-help" /><p id="chat-keyboard-help" className="px-2 pb-0.5 text-[11px] text-ink/45">Enter to send <span aria-hidden="true">·</span> Shift+Enter for a new line</p></div>
-            <button type="submit" disabled={sending || !draft.trim()} className="grid size-11 shrink-0 place-items-center rounded-xl bg-terracotta text-white transition hover:opacity-90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta focus-visible:ring-offset-2" aria-label={sending ? 'Cache is thinking' : 'Send message'}>{sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}</button>
+            <div className="min-w-0 flex-1"><textarea ref={messageInputRef} id="chat-message" rows={1} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={handleComposerKeyDown} className="min-h-12 w-full resize-none overflow-hidden bg-transparent px-2 py-2 text-base text-ink outline-none placeholder:text-ink/45 pointer-fine:text-sm" placeholder={`What’s going on with ${profile?.nickname ?? ''}?`} maxLength={4000} required aria-describedby={coarsePointer ? undefined : 'chat-keyboard-help'} />{!coarsePointer && <p id="chat-keyboard-help" className="px-2 pb-0.5 text-[11px] text-ink/45">Enter to send <span aria-hidden="true">·</span> Shift+Enter for a new line</p>}</div>
+            {sending
+              ? <button type="button" onClick={stopReply} disabled={stopping} className="grid size-11 shrink-0 place-items-center rounded-xl bg-ink text-cream transition hover:opacity-90 active:scale-[0.98] disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta focus-visible:ring-offset-2" aria-label={stopping ? 'Stopping reply' : 'Stop reply'}>{stopping ? <Loader2 className="size-4 animate-spin" /> : <Square className="size-3.5 fill-current" />}</button>
+              : <button type="submit" disabled={!draft.trim()} className="grid size-11 shrink-0 place-items-center rounded-xl bg-terracotta text-white transition hover:opacity-90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta focus-visible:ring-offset-2" aria-label="Send message"><Send className="size-4" /></button>}
           </form>
           <p className="mt-2 px-1 text-[11px] leading-relaxed text-ink/45">General parenting guidance only. For urgent or health concerns, contact a professional or emergency services.</p>
           </div>
