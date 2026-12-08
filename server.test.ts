@@ -1248,7 +1248,12 @@ describe('launch-readiness endpoints', () => {
       .mockReturnValueOnce(mockQuery({ data: [], error: null }))
       .mockReturnValueOnce(mockQuery({ data: [], error: null }))
       .mockReturnValueOnce(mockQuery({ data: [], error: null }))
-      .mockReturnValueOnce(mockQuery({ data: [{ conversation_id: conversation.id, summary: 'Earlier context.' }], error: null }));
+      .mockReturnValueOnce(mockQuery({ data: [{ conversation_id: conversation.id, summary: 'Earlier context.' }], error: null }))
+      .mockReturnValueOnce(mockQuery({ data: [{
+        id: 'guide-1', user_id: 'user-2', recipient_label: 'Grandma Jo', sender_name: null, expires_at: null, revoked_at: null,
+        basics: { allergies: 'Peanuts' }, open_count: 2, last_opened_at: null, created_at: '', updated_at: '',
+        care_guide_items: [{ memory_id: null, profile_field: 'routines', section: 'routine', display_text: 'Bath at 7.', position: 0 }],
+      }], error: null }));
     const app = createApp({ supabase: { auth: { getUser }, from }, gemini: {}, geminiModel: 'test-model' } as never);
 
     const response = await request(app).get('/api/account/export').set('Authorization', 'Bearer token');
@@ -1269,7 +1274,10 @@ describe('launch-readiness endpoints', () => {
       memoryUses: [],
       productEvents: [],
       conversationSummaries: [{ conversation_id: conversation.id, summary: 'Earlier context.' }],
+      careGuides: [expect.objectContaining({ recipient_label: 'Grandma Jo', basics: { allergies: 'Peanuts' }, created_by_me: false, items: [{ memory_id: null, profile_field: 'routines', section: 'routine', display_text: 'Bath at 7.' }] })],
     }));
+    expect(JSON.stringify(response.body.careGuides)).not.toMatch(/token|user_id/);
+    expect(from).toHaveBeenCalledWith('care_guides');
     expect(memoriesQuery.eq).toHaveBeenCalledWith('child_profiles.household_id', 'household-1');
     expect(from).toHaveBeenCalledWith('conversation_summaries');
     expect(from).toHaveBeenCalledWith('child_profiles');
@@ -2034,6 +2042,31 @@ describe('care guides', () => {
     const response = await request(app).patch(`/api/guides/${guideId}`).set('Authorization', 'Bearer token').send({ recipientLabel: 'x' });
 
     expect(response.status).toBe(404);
+  });
+
+  it('replaces a lost link with a new one', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: guideId, error: null });
+    const { app } = guidesApp({ rpc });
+
+    const response = await request(app).post(`/api/guides/${guideId}/link`).set('Authorization', 'Bearer token');
+
+    expect(response.status).toBe(201);
+    const token = response.body.guideUrl.match(/\/g\/([A-Za-z0-9_-]{43})$/)?.[1];
+    expect(rpc).toHaveBeenCalledWith('rotate_care_guide_link', { p_user_id: 'user-1', p_guide_id: guideId, p_token_hash: hashInviteToken(token) });
+    expect(response.body.guide.recipient_label).toBe('Grandma Jo');
+  });
+
+  it.each([
+    ['guide_not_found', 404],
+    ['guide_revoked', 409],
+    ['guide_expired', 409],
+  ])('does not make a new link when the database says %s', async (code, status) => {
+    const { app } = guidesApp({ rpc: vi.fn().mockResolvedValue({ data: null, error: { message: code } }) });
+
+    const response = await request(app).post(`/api/guides/${guideId}/link`).set('Authorization', 'Bearer token');
+
+    expect(response.status).toBe(status);
+    expect(response.body).not.toHaveProperty('guideUrl');
   });
 
   describe('GET /api/g/:token', () => {
