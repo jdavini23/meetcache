@@ -10,3 +10,6 @@ test-results/
 .env*
 !.env.example
 .vercel
+
+# Rendered social images (regenerate with node marketing/social/render.mjs)
+marketing/social/out/
