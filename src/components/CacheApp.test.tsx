@@ -247,6 +247,34 @@ describe('CacheApp', () => {
     expect(editButton).toHaveFocus();
   });
 
+  it('opens the mobile saved-context drawer with tabs that respond to arrow keys', async () => {
+    const user = userEvent.setup();
+    getSession.mockResolvedValue({ data: { session: { access_token: 'token', user: { id: 'user-1' } } } });
+    from.mockImplementation((table: string) => {
+      if (table === 'child_profiles') return queryResult(savedProfile);
+      if (table === 'conversations') return queryResult({ id: 'conversation-1', child_profile_id: 'profile-1', user_id: 'user-1' });
+      return queryResult([]);
+    });
+    render(<CacheApp />);
+
+    await user.click(await screen.findByRole('button', { name: 'Open Milo’s saved context' }));
+    const drawer = screen.getByRole('dialog', { name: "Milo's saved context" });
+    const aboutTab = within(drawer).getByRole('tab', { name: 'About' });
+    expect(aboutTab).toHaveAttribute('aria-selected', 'true');
+
+    aboutTab.focus();
+    await user.keyboard('{ArrowRight}');
+    const notesTab = within(drawer).getByRole('tab', { name: 'Notes' });
+    expect(notesTab).toHaveAttribute('aria-selected', 'true');
+    expect(notesTab).toHaveFocus();
+    expect(within(drawer).getByRole('heading', { name: 'What Cache remembers' })).toBeInTheDocument();
+
+    await user.keyboard('{End}');
+    expect(within(drawer).getByRole('tab', { name: 'Family' })).toHaveAttribute('aria-selected', 'true');
+    await user.click(within(drawer).getByRole('button', { name: 'Close saved context' }));
+    expect(screen.queryByRole('dialog', { name: "Milo's saved context" })).not.toBeInTheDocument();
+  });
+
   it('traps focus in account settings and resets deletion confirmation when closed', async () => {
     const user = userEvent.setup();
     getSession.mockResolvedValue({ data: { session: { access_token: 'token', user: { id: 'user-1' } } } });
@@ -257,7 +285,7 @@ describe('CacheApp', () => {
     });
     render(<CacheApp />);
 
-    expect(await screen.findByText('Chatting about Milo')).toBeInTheDocument();
+    expect(await screen.findByText('Talking about Milo')).toBeInTheDocument();
     expect(screen.getByText('Try this first:')).toBeInTheDocument();
     const accountButton = screen.getByRole('button', { name: 'Account' });
     await user.click(accountButton);
@@ -321,9 +349,9 @@ describe('CacheApp', () => {
     });
     render(<CacheApp />);
 
-    expect(await screen.findByText('Want me to remember anything from this?')).toBeInTheDocument();
+    expect(await screen.findByText('Remember this for next time?')).toBeInTheDocument();
     expect(screen.getByText('Transitions are harder after screen time.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await user.click(screen.getByRole('button', { name: 'Not now' }));
     expect(fetchMock).toHaveBeenCalledWith('/api/memory-suggestions/suggestion-1', expect.objectContaining({ method: 'PATCH' }));
     expect(screen.queryByText('Transitions are harder after screen time.')).not.toBeInTheDocument();
   });
@@ -350,7 +378,7 @@ describe('CacheApp', () => {
     });
     render(<CacheApp />);
 
-    const disclosure = await screen.findByText('Using saved context');
+    const disclosure = await screen.findByText('Used 1 saved note');
     const details = disclosure.closest('details');
     expect(details).not.toHaveAttribute('open');
     await user.click(disclosure);
@@ -379,10 +407,10 @@ describe('CacheApp', () => {
       .map(([, options]) => JSON.parse((options as RequestInit).body as string));
 
     const first = render(<CacheApp />);
-    await screen.findByPlaceholderText('What’s going on with Milo?');
+    await screen.findByPlaceholderText('What happened?');
     first.unmount();
     render(<CacheApp />);
-    await screen.findByPlaceholderText('What’s going on with Milo?');
+    await screen.findByPlaceholderText('What happened?');
 
     const bodies = sessionEventBodies();
     expect(bodies).toHaveLength(2);
@@ -814,9 +842,9 @@ describe('CacheApp', () => {
     });
     render(<CacheApp />);
 
-    expect(await screen.findByText('About this guidance')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'About this guidance' }));
     expect(screen.getByText('Cache is an AI that offers general parenting guidance. It isn’t medical, mental health, or emergency care. If someone may be in danger right now, Cache will pause the chat and point you to urgent help.')).toBeInTheDocument();
-    expect(screen.getByText('General parenting guidance only. For urgent or health concerns, contact a professional or emergency services.')).toBeInTheDocument();
+    expect(screen.getByText('General parenting guidance, not medical or emergency care.')).toBeInTheDocument();
 
     await user.click(await screen.findByRole('button', { name: 'Account' }));
     const dialog = await screen.findByRole('dialog', { name: /your cache data/i });
@@ -895,12 +923,12 @@ describe('CacheApp', () => {
       }, [{ id: 'assistant-1', conversation_id: 'conversation-1', user_id: 'user-1', role: 'assistant', content: 'Try a visual timer.', created_at: '2026-01-01T00:00:00.000Z' }]);
       render(<CacheApp />);
 
-      const card = (await screen.findByText('Want me to remember anything from this?')).closest('section')!;
-      await user.click(within(card).getByRole('button', { name: 'Save' }));
+      const card = (await screen.findByText('Remember this for next time?')).closest('section')!;
+      await user.click(within(card).getByRole('button', { name: 'Save note' }));
 
       expect(await within(card).findByRole('alert')).toHaveTextContent('This child already has 12 saved memories. Remove one before saving another.');
       expect(within(card).getByText('Transitions are harder after screen time.')).toBeInTheDocument();
-      await user.click(within(card).getByRole('button', { name: 'Manage saved memories' }));
+      await user.click(within(card).getByRole('button', { name: 'Manage saved notes' }));
 
       const drawer = await screen.findByRole('dialog', { name: "Milo's saved context" });
       expect(within(drawer).getByRole('heading', { name: 'What Cache remembers' })).toHaveFocus();
@@ -926,12 +954,12 @@ describe('CacheApp', () => {
 
       const panel = (await screen.findByRole('heading', { name: 'What Cache remembers' })).closest('section')!;
       expect(await within(panel).findByText('1 of 12')).toBeInTheDocument();
-      const card = (await screen.findByText('Want me to remember anything from this?')).closest('section')!;
-      await user.click(within(card).getByRole('button', { name: 'Save' }));
+      const card = (await screen.findByText('Remember this for next time?')).closest('section')!;
+      await user.click(within(card).getByRole('button', { name: 'Save note' }));
 
       expect(await within(panel).findByText('2 of 12')).toBeInTheDocument();
       expect(within(panel).getByText('Transitions are harder after screen time.')).toBeInTheDocument();
-      expect(screen.queryByText('Want me to remember anything from this?')).not.toBeInTheDocument();
+      expect(screen.queryByText('Remember this for next time?')).not.toBeInTheDocument();
     });
   });
 

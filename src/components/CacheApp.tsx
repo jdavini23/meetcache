@@ -1,11 +1,16 @@
-import { FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode, RefObject } from 'react';
-import { AlertCircle, ArrowRight, ChevronDown, ChevronUp, Info, Loader2, Lock, LogOut, Mail, Pencil, Send, Sparkles, Square, X } from 'lucide-react';
+import { AlertCircle, ArrowRight, ChevronDown, ChevronUp, Info, Loader2, Lock, LogOut, Mail, Pencil, Sparkles, UserRound, X } from 'lucide-react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import { formatChildAge, isChildAgeSupported } from '../lib/childAge';
 import type { ChildMemory, ChildProfile, Conversation, Household, MemorySuggestion, Message, UsedMemory } from '../lib/types';
-import ChatMarkdown from './ChatMarkdown';
+import ChatComposer from './chat/ChatComposer';
+import ChatEmptyState from './chat/ChatEmptyState';
+import ChatMessage from './chat/ChatMessage';
+import MemorySuggestionCard, { type SuggestionResolveError } from './chat/MemorySuggestionCard';
+import { UsedNotesDisclosure, UsedNotesMargin } from './chat/UsedNotes';
+import { useMediaQuery } from '../lib/useMediaQuery';
 import { parseServerSentEvents } from '../lib/chatStream';
 import FamilyPanel, { type InviteResult } from './FamilyPanel';
 import GuidesPanel from './GuidesPanel';
@@ -197,29 +202,6 @@ export function clearChatDrafts() {
     keys.forEach((key) => window.localStorage.removeItem(key));
   } catch { /* storage unavailable */ }
 }
-
-const COARSE_POINTER_QUERY = '(pointer: coarse)';
-
-function matchesCoarsePointer() {
-  try { return window.matchMedia?.(COARSE_POINTER_QUERY).matches ?? false; } catch { return false; }
-}
-
-// Phones and tablets: Return adds a line, because their keyboards have no Shift+Enter habit.
-function useCoarsePointer() {
-  const [coarse, setCoarse] = useState(matchesCoarsePointer);
-  useEffect(() => {
-    let query: MediaQueryList | undefined;
-    try { query = window.matchMedia?.(COARSE_POINTER_QUERY); } catch { return; }
-    if (!query?.addEventListener) return;
-    const update = () => setCoarse(query.matches);
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, []);
-  return coarse;
-}
-
-// The composer grows with its text up to this share of the screen, then scrolls.
-const COMPOSER_MAX_VIEWPORT_SHARE = 0.4;
 
 function useModalFocus(
   isOpen: boolean,
@@ -424,63 +406,42 @@ function ProfileForm({ initialProfile, onSave, onCancel }: ProfileFormProps) {
   );
 }
 
-interface ChatMessageProps {
-  message: Message;
-}
-
-function ChatMessage({ message }: ChatMessageProps) {
-  const isParent = message.role === 'parent';
-
-  return (
-    <article className={`flex max-w-[92%] gap-2.5 sm:max-w-[82%] ${
-        isParent
-          ? 'ml-auto flex-row-reverse'
-          : 'mr-auto'
-      }`} aria-label={isParent ? 'Your message' : 'Cache response'}>
-      {!isParent && <span className="mt-1 grid size-7 shrink-0 place-items-center rounded-full border border-sage/20 bg-sage/10 text-sage" aria-hidden="true"><Sparkles className="size-3.5" /></span>}
-      <div className={`min-w-0 break-words rounded-2xl px-4 py-3 text-sm leading-6 shadow-[0_4px_14px_-11px_rgba(43,38,34,0.42)] ${
-        isParent
-          ? 'rounded-br-md bg-ink text-cream'
-          : 'rounded-bl-md border border-sage/15 bg-sage/10 text-ink'
-      }`}>
-        <span className="mb-1 block text-[10px] font-bold uppercase tracking-[0.16em] opacity-60">{isParent ? 'You' : 'Cache'}</span>
-        {isParent ? message.content : <ChatMarkdown content={message.content} />}
-      </div>
-    </article>
-  );
-}
-
 interface ContextPanelProps {
   profile: ChildProfile;
   onEdit: () => void;
   editButtonRef?: RefObject<HTMLButtonElement | null>;
+  // The mobile sheet shows the child's name in its own header.
+  showHeader?: boolean;
   children?: ReactNode;
 }
 
-function ContextPanel({ profile, onEdit, editButtonRef, children }: ContextPanelProps) {
+type DrawerTab = 'about' | 'notes' | 'guides' | 'family';
+
+const DRAWER_TABS: { id: DrawerTab; label: string }[] = [
+  { id: 'about', label: 'About' },
+  { id: 'notes', label: 'Notes' },
+  { id: 'guides', label: 'Guides' },
+  { id: 'family', label: 'Family' },
+];
+
+function ChildAvatar({ nickname, size = 'md' }: { nickname: string; size?: 'sm' | 'md' }) {
+  return <span className={`grid shrink-0 place-items-center rounded-full bg-sage/25 font-serif text-moss ${size === 'sm' ? 'size-9 text-[17px]' : 'size-11 text-xl'}`} aria-hidden="true">{nickname.trim().charAt(0).toUpperCase() || '?'}</span>;
+}
+
+function ContextPanel({ profile, onEdit, editButtonRef, showHeader = true, children }: ContextPanelProps) {
   return <>
-    <p className="app-eyebrow">Saved context</p>
-    <div className="mt-2 flex items-start justify-between gap-3">
-      <div><h2 className="font-serif text-2xl">{profile.nickname}</h2><p className="mt-0.5 text-sm text-ink/65">{ageLabel(profile)}{profile.pronouns ? ` · ${profile.pronouns}` : ''}</p></div>
-      <span className="mt-1 size-2 shrink-0 rounded-full bg-sage" aria-label="Saved context available" />
-    </div>
-    <p className="mt-2 text-xs text-ink/50">{profileUpdatedLabel(profile.updated_at)}</p>
-    <p className="mt-4 text-sm leading-relaxed text-ink/65">Cache keeps these details in mind as you talk.</p>
-    <div className="mt-5 space-y-4 border-t border-ink/10 pt-5 text-sm">
-      <section>
-        <h3 className="mb-1 font-semibold text-ink">Routines</h3>
-        <p className="leading-relaxed text-ink/70">{profile.routines}</p>
-      </section>
-      <section>
-        <h3 className="mb-1 font-semibold text-ink">Right now</h3>
-        <p className="leading-relaxed text-ink/70">{profile.challenges}</p>
-      </section>
-      {profile.parent_notes && <section>
-        <h3 className="mb-1 font-semibold text-ink">Other notes</h3>
-        <p className="leading-relaxed text-ink/70">{profile.parent_notes}</p>
-      </section>}
-    </div>
-    <button ref={editButtonRef} onClick={onEdit} className="mt-6 flex items-center gap-2 rounded-lg px-1 py-2 text-sm font-semibold text-sage transition hover:bg-sage/10 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"><Pencil className="size-4" />Edit saved context</button>
+    {showHeader && <div className="flex items-center gap-3">
+      <ChildAvatar nickname={profile.nickname} />
+      <div className="min-w-0"><h2 className="truncate font-serif text-[22px] leading-tight">{profile.nickname}</h2><p className="mt-0.5 text-[13px] text-ink/65">{ageLabel(profile)}{profile.pronouns ? `, ${profile.pronouns}` : ''}</p></div>
+    </div>}
+    <p className={`${showHeader ? 'mt-4' : ''} text-[13px] leading-relaxed text-ink/70`}>Cache keeps this in mind every time you talk.</p>
+    <dl className="mt-3 space-y-3 text-[13px] leading-relaxed">
+      <div><dt className="font-semibold text-ink">Routines</dt><dd className="mt-0.5 text-ink/70">{profile.routines}</dd></div>
+      <div><dt className="font-semibold text-ink">Right now</dt><dd className="mt-0.5 text-ink/70">{profile.challenges}</dd></div>
+      {profile.parent_notes && <div><dt className="font-semibold text-ink">Other notes</dt><dd className="mt-0.5 whitespace-pre-line text-ink/70">{profile.parent_notes}</dd></div>}
+    </dl>
+    <p className="mt-3 text-xs text-ink/60">{profileUpdatedLabel(profile.updated_at)}</p>
+    <button ref={editButtonRef} onClick={onEdit} className="mt-2 flex min-h-11 items-center gap-2 rounded-lg px-1 text-[13px] font-semibold text-moss transition hover:bg-sage/10 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay"><Pencil className="size-4" />Edit saved context</button>
     {children}
   </>;
 }
@@ -508,67 +469,6 @@ function AccountPanel({ exporting, deleting, deleteConfirmation, onExport, onDel
       <button type="button" onClick={onDelete} disabled={deleting || deleteConfirmation !== 'DELETE'} className="mt-4 rounded-xl bg-red-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50">{deleting ? 'Deleting account…' : 'Delete my account and data'}</button>
     </div>
   </>;
-}
-
-interface MemorySuggestionCardProps {
-  suggestions: MemorySuggestion[];
-  onResolve: (suggestion: MemorySuggestion, action: 'accept' | 'reject', content?: string) => Promise<SuggestionResolveError | null>;
-  onManage: () => void;
-}
-
-function MemorySuggestionCard({ suggestions, onResolve, onManage }: MemorySuggestionCardProps) {
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [draft, setDraft] = useState('');
-  const [resolveError, setResolveError] = useState<SuggestionResolveError | null>(null);
-  if (!suggestions.length) return null;
-
-  const resolve = async (suggestion: MemorySuggestion, action: 'accept' | 'reject', content?: string) => {
-    setResolveError(null);
-    const nextError = await onResolve(suggestion, action, content);
-    if (nextError) {
-      setResolveError(nextError);
-      return;
-    }
-    setEditingId(null);
-  };
-
-  return <section className="memory-suggestion-card" aria-label="Memory suggestions">
-    <p className="text-sm font-semibold text-ink">Want me to remember anything from this?</p>
-    <p className="mt-1 text-xs leading-relaxed text-ink/60">You choose what Cache saves. Nothing is added unless you save it.</p>
-    <div className="mt-3 space-y-2">
-      {suggestions.map((suggestion) => <div key={suggestion.id} className="rounded-xl border border-sage/20 bg-white/70 p-3">
-        {editingId === suggestion.id ? <>
-          <label className="sr-only" htmlFor={`memory-suggestion-${suggestion.id}`}>Edit memory suggestion</label>
-          <textarea id={`memory-suggestion-${suggestion.id}`} value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={280} className="app-input min-h-20 resize-y" />
-          <div className="mt-2 flex gap-2"><button type="button" onClick={() => void resolve(suggestion, 'accept', draft)} disabled={!draft.trim()} className="memory-suggestion-save">Save memory</button><button type="button" onClick={() => setEditingId(null)} className="memory-suggestion-secondary">Cancel</button></div>
-        </> : <>
-          <p className="text-sm leading-relaxed text-ink">{suggestion.suggested_content}</p>
-          <div className="mt-2 flex flex-wrap gap-2"><button type="button" onClick={() => void resolve(suggestion, 'accept')} className="memory-suggestion-save">Save</button><button type="button" onClick={() => { setDraft(suggestion.suggested_content); setEditingId(suggestion.id); }} className="memory-suggestion-secondary">Edit</button><button type="button" onClick={() => void resolve(suggestion, 'reject')} className="memory-suggestion-secondary">Dismiss</button></div>
-        </>}
-      </div>)}
-    </div>
-    {resolveError && <div className="mt-3 rounded-xl border border-red-700/15 bg-red-50 px-3 py-2.5 text-xs text-red-800" role="alert">
-      <p>{resolveError.message}</p>
-      {resolveError.limitReached && <button type="button" onClick={onManage} className="mt-1.5 font-semibold underline underline-offset-2">Manage saved memories</button>}
-    </div>}
-  </section>;
-}
-
-function MemoryUseDisclosure({ memories, onOpen }: { memories: UsedMemory[]; onOpen?: () => void }) {
-  if (!memories.length) return null;
-  return <details className="group mt-2 max-w-xl text-xs text-ink/60" onToggle={(event) => { if (event.currentTarget.open) onOpen?.(); }}>
-    <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-lg px-2 py-1 font-medium transition hover:bg-sage/10 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta">
-      <span>Using saved context</span><ChevronDown className="size-3.5 transition group-open:rotate-180" aria-hidden="true" />
-    </summary>
-    <ul className="mt-1.5 space-y-1.5 rounded-xl border border-sage/15 bg-sage/5 px-3 py-2.5" aria-label="Saved context used for this reply">
-      {memories.map((memory, index) => <li key={`${memory.memory_id ?? 'deleted'}-${index}`} className="leading-relaxed">{memory.content}</li>)}
-    </ul>
-  </details>;
-}
-
-interface SuggestionResolveError {
-  message: string;
-  limitReached: boolean;
 }
 
 const DEFAULT_MEMORY_LIMIT = 12;
@@ -633,7 +533,11 @@ export default function CacheApp() {
   const [stopping, setStopping] = useState(false);
   const stopControllerRef = useRef<AbortController | null>(null);
   const restoredDraftKeyRef = useRef<string | null>(null);
-  const coarsePointer = useCoarsePointer();
+  const coarsePointer = useMediaQuery('(pointer: coarse)');
+  // Wide screens show the saved notes a reply used in a margin beside it.
+  const wideConversation = useMediaQuery('(min-width: 1280px)');
+  const [drawerTab, setDrawerTab] = useState<DrawerTab>('about');
+  const [aboutOpen, setAboutOpen] = useState(false);
   const loadedUserIdRef = useRef<string | null>(null);
   const [streamingReply, setStreamingReply] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -866,6 +770,7 @@ export default function CacheApp() {
 
   const openContextDrawer = (focusMemories: boolean) => {
     setDrawerFocusMemories(focusMemories);
+    setDrawerTab(focusMemories ? 'notes' : 'about');
     setContextOpen(true);
     if (profile) recordProductEvent('memory_manager_opened', profile.id);
   };
@@ -1001,16 +906,6 @@ export default function CacheApp() {
     }
     writeChatDraft(draftStorageKey, draft);
   }, [draftStorageKey, appState, draft]);
-
-  useLayoutEffect(() => {
-    const input = messageInputRef.current;
-    if (!input) return;
-    input.style.height = 'auto';
-    if (!input.scrollHeight) { input.style.height = ''; return; }
-    const maxHeight = Math.max(96, Math.round(window.innerHeight * COMPOSER_MAX_VIEWPORT_SHARE));
-    input.style.height = `${Math.min(input.scrollHeight, maxHeight)}px`;
-    input.style.overflowY = input.scrollHeight > maxHeight ? 'auto' : 'hidden';
-  }, [draft, appState]);
 
   useModalFocus(contextOpen, contextDrawerRef, closeContext, drawerFocusMemories ? mobileMemoryHeadingRef : undefined);
   useModalFocus(accountOpen, accountDialogRef, closeAccount, accountCloseButtonRef, accountButtonRef);
@@ -1309,17 +1204,6 @@ export default function CacheApp() {
     });
   };
 
-  const sendMessage = (event: FormEvent) => {
-    event.preventDefault();
-    submitDraft();
-  };
-
-  const handleComposerKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || coarsePointer) return;
-    event.preventDefault();
-    submitDraft();
-  };
-
   const useStarterPrompt = (prompt: string) => {
     setDraft(prompt);
     messageInputRef.current?.focus();
@@ -1396,73 +1280,94 @@ export default function CacheApp() {
   if (appState === 'deleted') return <main className="app-shell"><section className="app-card max-w-lg mx-auto mt-20"><h1 className="font-serif text-3xl">Your account is deleted.</h1><a href="/" className="inline-block mt-6 text-sm underline text-ink/60 hover:text-ink">Back to the home page</a></section></main>;
   if (appState === 'error') return <main className="app-shell"><section className="app-card max-w-lg mx-auto mt-20"><AlertCircle className="size-7 text-terracotta" /><h1 className="font-serif text-3xl mt-4">Something needs another try.</h1><p className="mt-3 text-ink/70">{notice}</p><button className="app-button mt-6" onClick={() => session && void loadAccount(session)}>Reload Cache</button></section></main>;
 
+  const familyPanel = (instance: 'desktop' | 'mobile') => profile && <FamilyPanel instance={instance} nickname={profile.nickname} household={household} loading={householdLoading} error={householdError} onInvite={invitePartner} onCancelInvite={cancelPartnerInvite} onRemove={removePartner} onRetry={() => session && void loadHousehold(session.access_token)} />;
+  const guidesPanel = (instance: 'desktop' | 'mobile') => profile && session && <GuidesPanel instance={instance} accessToken={session.access_token} profile={profile} memories={memories} />;
+  const memoryManager = (instance: 'desktop' | 'mobile') => <MemoryManager instance={instance} hasPartner={hasPartner} headingRef={instance === 'desktop' ? desktopMemoryHeadingRef : mobileMemoryHeadingRef} memories={memories} limit={memoryLimit} loading={memoriesLoading} error={memoriesError} onUpdate={updateMemory} onDelete={deleteMemory} onRetry={() => session && void loadMemories(session.access_token)} />;
+  const nickname = profile?.nickname ?? '';
+  const headerButton = 'flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl px-2.5 text-sm font-medium text-ink/70 transition hover:bg-linen hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay sm:px-3';
+  const moveDrawerTab = (event: KeyboardEvent<HTMLDivElement>) => {
+    const index = DRAWER_TABS.findIndex((tab) => tab.id === drawerTab);
+    const offsets: Record<string, number> = { ArrowRight: index + 1, ArrowLeft: index - 1 + DRAWER_TABS.length, Home: 0, End: DRAWER_TABS.length - 1 };
+    if (!(event.key in offsets)) return;
+    event.preventDefault();
+    const next = DRAWER_TABS[offsets[event.key] % DRAWER_TABS.length];
+    setDrawerTab(next.id);
+    document.getElementById(`drawer-tab-${next.id}`)?.focus();
+  };
+
   return (
-    <main className="app-shell flex h-dvh min-h-dvh flex-col overflow-hidden">
-      <header className="mx-auto flex w-full max-w-6xl shrink-0 items-center justify-between px-5 py-4 sm:px-6">
-        <a href="/" className="font-serif text-2xl font-semibold">Cache<span className="text-terracotta">.</span></a>
-        <div className="flex items-center gap-1 sm:gap-2">
-          <button ref={accountButtonRef} type="button" onClick={() => setAccountOpen(true)} className="rounded-lg px-3 py-2 text-sm font-medium text-ink/65 transition hover:bg-white hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta">Account</button>
-          <button onClick={() => void supabase.auth.signOut({ scope: 'local' })} className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-ink/65 transition hover:bg-white hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"><LogOut className="size-4" /><span className="hidden sm:inline">Sign out</span><span className="sr-only sm:hidden">Sign out</span></button>
-        </div>
-      </header>
-      <div className="mx-auto grid w-full min-h-0 max-w-6xl flex-1 gap-4 px-4 pb-4 sm:px-6 lg:grid-cols-[236px_minmax(0,1fr)] lg:gap-5 lg:pb-6">
-        {profile && <aside className="hidden min-h-0 overflow-y-auto rounded-[24px] border border-ink/10 bg-white/60 px-5 py-6 lg:block"><ContextPanel profile={profile} onEdit={() => setEditing(true)} editButtonRef={editButtonRef}><FamilyPanel instance="desktop" nickname={profile.nickname} household={household} loading={householdLoading} error={householdError} onInvite={invitePartner} onCancelInvite={cancelPartnerInvite} onRemove={removePartner} onRetry={() => session && void loadHousehold(session.access_token)} />{session && <GuidesPanel instance="desktop" accessToken={session.access_token} profile={profile} memories={memories} />}<MemoryManager instance="desktop" hasPartner={hasPartner} headingRef={desktopMemoryHeadingRef} memories={memories} limit={memoryLimit} loading={memoriesLoading} error={memoriesError} onUpdate={updateMemory} onDelete={deleteMemory} onRetry={() => session && void loadMemories(session.access_token)} /></ContextPanel></aside>}
-        <section className="flex min-h-0 flex-col overflow-hidden rounded-[28px] border border-ink/10 bg-white shadow-[0_12px_32px_-18px_rgba(43,38,34,0.2)]">
-          <div className="shrink-0 border-b border-ink/10 px-5 pb-4 pt-5 sm:px-7 sm:pt-6">
-            <p className="app-eyebrow">A calm place to think it through</p>
-            <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h1 className="font-serif text-2xl sm:text-3xl">{hasMessages ? `Chatting about ${profile?.nickname}` : `How can Cache help ${profile?.nickname ?? 'today'}?`}</h1>
-              {profile && <span className="text-sm text-ink/60">{ageLabel(profile)}</span>}
-            </div>
-            <details className="mt-2 text-xs text-ink/60">
-              <summary className="flex w-fit cursor-pointer items-center gap-1.5 font-medium transition hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"><Info className="size-3.5" />About this guidance</summary>
-              <p className="mt-2 max-w-xl leading-relaxed">Cache is an AI that offers general parenting guidance. It isn’t medical, mental health, or emergency care. If someone may be in danger right now, Cache will pause the chat and point you to urgent help.</p>
-            </details>
-            {familyNotice && <div role={familyNotice.tone === 'error' ? 'alert' : 'status'} className={`mt-3 flex items-start justify-between gap-3 rounded-xl border px-3 py-2.5 text-sm ${familyNotice.tone === 'error' ? 'border-red-700/15 bg-red-50 text-red-800' : 'border-sage/25 bg-sage/10 text-ink'}`}><span>{familyNotice.message}</span><button type="button" onClick={() => setFamilyNotice(null)} className="shrink-0 rounded p-0.5 opacity-60 hover:opacity-100" aria-label="Dismiss"><X className="size-4" /></button></div>}
-            {profile && <button type="button" onClick={() => openContextDrawer(false)} className="mt-3 inline-flex items-center gap-2 rounded-full border border-sage/20 bg-sage/10 px-3 py-1.5 text-left text-xs font-semibold text-sage transition hover:bg-sage/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta lg:hidden">
-              <span className="size-1.5 rounded-full bg-sage" /><span>Saved context · {profile.nickname}</span><ChevronUp className="size-3.5" />
-            </button>}
+    <main className="app-shell flex h-dvh min-h-dvh overflow-hidden bg-paper">
+      {profile && <aside className="hidden w-[288px] shrink-0 flex-col overflow-y-auto border-r border-ink/10 bg-linen px-5 pb-8 pt-5 lg:flex" aria-label={`${nickname}’s saved context`}>
+        <a href="/" className="mb-6 w-fit font-serif text-[26px] font-semibold">Cache<span className="text-clay">.</span></a>
+        <ContextPanel profile={profile} onEdit={() => setEditing(true)} editButtonRef={editButtonRef}>{familyPanel('desktop')}{guidesPanel('desktop')}{memoryManager('desktop')}</ContextPanel>
+      </aside>}
+      <section className="flex min-w-0 flex-1 flex-col">
+        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-ink/10 bg-paper py-2 pl-2 pr-2 sm:pr-4 lg:px-8 lg:py-3">
+          {profile && <button type="button" onClick={() => openContextDrawer(false)} className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-2xl px-2 py-1 text-left transition hover:bg-linen focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay lg:hidden" aria-label={`Open ${nickname}’s saved context`}>
+            <ChildAvatar nickname={nickname} size="sm" />
+            <span className="flex min-w-0 flex-col"><span className="truncate font-serif text-lg leading-tight">{nickname}</span><span className="text-xs text-ink/65">{memories.length} saved note{memories.length === 1 ? '' : 's'}</span></span>
+            <ChevronDown className="size-4 shrink-0 text-ink/60" aria-hidden="true" />
+          </button>}
+          <h1 className="sr-only lg:not-sr-only lg:text-sm lg:font-medium lg:text-ink/70">Talking about {nickname}</h1>
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+            <button type="button" onClick={() => setAboutOpen((open) => !open)} aria-expanded={aboutOpen} aria-controls="about-guidance" className={headerButton}><Info className="size-[18px]" aria-hidden="true" /><span className="sr-only sm:not-sr-only">About this guidance</span></button>
+            <button ref={accountButtonRef} type="button" onClick={() => setAccountOpen(true)} className={headerButton}><UserRound className="size-[18px] sm:hidden" aria-hidden="true" /><span className="sr-only sm:not-sr-only">Account</span></button>
+            <button type="button" onClick={() => void supabase.auth.signOut({ scope: 'local' })} className={headerButton}><LogOut className="size-[18px]" aria-hidden="true" /><span className="sr-only sm:not-sr-only">Sign out</span></button>
           </div>
-          <div ref={messagesListRef} onScroll={updateMessageScrollPosition} className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-5 sm:px-7 sm:py-7" aria-live="polite">
+        </header>
+        {(aboutOpen || familyNotice) && <div className="shrink-0 border-b border-ink/10 bg-paper px-[18px] py-3 sm:px-6">
+          <div className="mx-auto flex max-w-[680px] flex-col gap-3 xl:max-w-[924px]">
+            {aboutOpen && <div id="about-guidance" className="flex max-w-[680px] items-start justify-between gap-3 rounded-2xl bg-linen px-4 py-3 text-sm leading-relaxed text-ink/80"><p>Cache is an AI that offers general parenting guidance. It isn’t medical, mental health, or emergency care. If someone may be in danger right now, Cache will pause the chat and point you to urgent help.</p><button type="button" onClick={() => setAboutOpen(false)} className="-m-1 shrink-0 rounded-lg p-1.5 text-ink/60 hover:text-ink" aria-label="Close about this guidance"><X className="size-4" /></button></div>}
+            {familyNotice && <div role={familyNotice.tone === 'error' ? 'alert' : 'status'} className={`flex max-w-[680px] items-start justify-between gap-3 rounded-xl border px-3 py-2.5 text-sm ${familyNotice.tone === 'error' ? 'border-red-700/15 bg-red-50 text-red-800' : 'border-sage/25 bg-mist text-ink'}`}><span>{familyNotice.message}</span><button type="button" onClick={() => setFamilyNotice(null)} className="shrink-0 rounded p-0.5 opacity-60 hover:opacity-100" aria-label="Dismiss"><X className="size-4" /></button></div>}
+          </div>
+        </div>}
+        <div ref={messagesListRef} onScroll={updateMessageScrollPosition} className="min-h-0 flex-1 overflow-y-auto overscroll-contain" aria-live="polite">
+          <div className="mx-auto flex w-full max-w-[728px] flex-col gap-7 px-[18px] py-6 sm:px-6 sm:py-9 xl:max-w-[972px]">
             {hasEarlierMessages && <div className="flex flex-col items-center gap-1.5">
-              <button type="button" onClick={() => void loadEarlierMessages()} disabled={loadingEarlierMessages} className="flex items-center gap-1.5 rounded-full border border-ink/10 bg-white px-3 py-1.5 text-xs font-semibold text-ink/70 transition hover:text-ink disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta">
+              <button type="button" onClick={() => void loadEarlierMessages()} disabled={loadingEarlierMessages} className="flex min-h-9 items-center gap-1.5 rounded-full border border-ink/10 bg-white px-3 py-1.5 text-xs font-semibold text-ink/70 transition hover:text-ink disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay">
                 {loadingEarlierMessages ? <><Loader2 className="size-3 animate-spin" /> Loading…</> : <><ChevronUp className="size-3" /> Show earlier messages</>}
               </button>
               {earlierMessagesError && <p className="text-xs text-red-800" role="alert">Cache could not load earlier messages. Try again.</p>}
             </div>}
-            {!hasMessages && <div className="max-w-2xl py-2 sm:py-5">
-              <p className="max-w-xl text-sm leading-relaxed text-ink/70 sm:text-base">Cache already has what you shared about {profile?.nickname}, so you can start in the middle of things. Say what happened, what you’ve already tried, and what you’d like to feel easier. Rough words are fine.</p>
-              <div className="mt-6">
-                <p className="text-sm font-semibold text-ink">Ways to start</p>
-                <div className="mt-3 grid gap-2 sm:grid-cols-3">
-                  {starterPromptsFor(profile?.nickname ?? '').map((prompt) => <button key={prompt} type="button" onClick={() => useStarterPrompt(prompt)} className="rounded-2xl border border-ink/10 bg-cream px-3.5 py-3.5 text-left text-sm leading-snug text-ink/75 transition hover:border-sage/40 hover:bg-sage/10 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta">{prompt}</button>)}
-                </div>
-              </div>
-            </div>}
-            {messages.map((message) => <div key={message.id}><ChatMessage message={message} />{message.role === 'assistant' && <><MemoryUseDisclosure memories={message.used_memories ?? []} onOpen={() => recordProductEvent('memory_use_disclosure_opened', message.id)} /><MemorySuggestionCard suggestions={memorySuggestions[message.id] ?? []} onResolve={resolveMemorySuggestion} onManage={openMemoryManager} /></>}</div>)}
+            {!hasMessages && <ChatEmptyState nickname={nickname} prompts={starterPromptsFor(nickname)} onPick={useStarterPrompt} />}
+            {messages.map((message) => <Fragment key={message.id}>{message.role === 'parent'
+              ? <ChatMessage message={message} />
+              : <ChatMessage message={message} aside={wideConversation ? <UsedNotesMargin memories={message.used_memories ?? []} /> : undefined}>
+                {!wideConversation && <UsedNotesDisclosure memories={message.used_memories ?? []} onOpen={() => recordProductEvent('memory_use_disclosure_opened', message.id)} />}
+                <MemorySuggestionCard suggestions={memorySuggestions[message.id] ?? []} onResolve={resolveMemorySuggestion} onManage={openMemoryManager} />
+              </ChatMessage>}</Fragment>)}
             {sending && streamingReply && <div data-testid="streaming-reply"><div aria-hidden="true"><ChatMessage message={{ id: 'streaming-reply', conversation_id: conversation?.id ?? '', user_id: '', role: 'assistant', content: streamingReply, created_at: '' }} /></div><span className="sr-only" role="status">Cache is replying</span></div>}
-            {sending && !streamingReply && <div className="flex w-fit items-center gap-2.5 rounded-2xl rounded-bl-md border border-sage/15 bg-sage/10 px-4 py-3 text-sm text-ink" role="status"><span className="grid size-7 place-items-center rounded-full bg-white/70 text-sage" aria-hidden="true"><Sparkles className="size-3.5" /></span><span>Cache is thinking<span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span></span><span className="sr-only">Cache is preparing a response</span></div>}
+            {sending && !streamingReply && <div className="flex w-fit items-center gap-2 text-sm text-ink/70" role="status"><Sparkles className="size-4 text-moss" aria-hidden="true" /><span>Cache is thinking<span className="chat-thinking-dots" aria-hidden="true"><i /><i /><i /></span></span><span className="sr-only">Cache is preparing a response</span></div>}
             <div ref={messagesEndRef} />
           </div>
-          <div className="shrink-0 border-t border-ink/10 bg-white px-4 pb-4 pt-3 sm:px-6 sm:pb-5">
-            {hasUnreadMessages && <button type="button" onClick={scrollToLatestMessage} className="mx-auto mb-3 flex w-fit items-center gap-1.5 rounded-full bg-sage px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta">Jump to latest <ChevronUp className="size-3 rotate-180" /></button>}
-            {notice && <div className="mb-3 flex items-start justify-between gap-3 rounded-xl border border-red-700/15 bg-red-50 px-3 py-2.5 text-sm text-red-800" role="alert"><span className="whitespace-pre-line">{notice}</span>{failedChatRequest && <button type="button" onClick={() => void sendChatMessage(failedChatRequest.content, failedChatRequest.clientRequestId, false)} className="shrink-0 font-semibold underline underline-offset-2">Try again</button>}</div>}
-          <form onSubmit={sendMessage} className="chat-composer flex shrink-0 items-end gap-3 rounded-2xl border border-ink/10 bg-cream p-2 transition focus-within:border-terracotta/40 focus-within:ring-2 focus-within:ring-terracotta/20">
-            <label className="sr-only" htmlFor="chat-message">Message Cache</label>
-            <div className="min-w-0 flex-1"><textarea ref={messageInputRef} id="chat-message" rows={1} value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={handleComposerKeyDown} className="min-h-12 w-full resize-none overflow-hidden bg-transparent px-2 py-2 text-base text-ink outline-none placeholder:text-ink/45 pointer-fine:text-sm" placeholder={`What’s going on with ${profile?.nickname ?? ''}?`} maxLength={4000} required aria-describedby={coarsePointer ? undefined : 'chat-keyboard-help'} />{!coarsePointer && <p id="chat-keyboard-help" className="px-2 pb-0.5 text-[11px] text-ink/45">Enter to send <span aria-hidden="true">·</span> Shift+Enter for a new line</p>}</div>
-            {sending
-              ? <button type="button" onClick={stopReply} disabled={stopping} className="grid size-11 shrink-0 place-items-center rounded-xl bg-ink text-cream transition hover:opacity-90 active:scale-[0.98] disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta focus-visible:ring-offset-2" aria-label={stopping ? 'Stopping reply' : 'Stop reply'}>{stopping ? <Loader2 className="size-4 animate-spin" /> : <Square className="size-3.5 fill-current" />}</button>
-              : <button type="submit" disabled={!draft.trim()} className="grid size-11 shrink-0 place-items-center rounded-xl bg-terracotta text-white transition hover:opacity-90 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta focus-visible:ring-offset-2" aria-label="Send message"><Send className="size-4" /></button>}
-          </form>
-          <p className="mt-2 px-1 text-[11px] leading-relaxed text-ink/45">General parenting guidance only. For urgent or health concerns, contact a professional or emergency services.</p>
+        </div>
+        <div className="shrink-0 bg-paper px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 sm:px-6 sm:pb-5">
+          <div className="mx-auto w-full max-w-[680px] xl:max-w-[924px]">
+            <div className="max-w-[680px]">
+              {hasUnreadMessages && <button type="button" onClick={scrollToLatestMessage} className="mx-auto mb-3 flex min-h-9 w-fit items-center gap-1.5 rounded-full bg-moss px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay">Jump to latest <ChevronUp className="size-3 rotate-180" /></button>}
+              {notice && <div className="mb-3 flex items-start justify-between gap-3 rounded-xl border border-red-700/15 bg-red-50 px-3 py-2.5 text-sm text-red-800" role="alert"><span className="whitespace-pre-line">{notice}</span>{failedChatRequest && <button type="button" onClick={() => void sendChatMessage(failedChatRequest.content, failedChatRequest.clientRequestId, false)} className="shrink-0 font-semibold underline underline-offset-2">Try again</button>}</div>}
+              <ChatComposer value={draft} placeholder={hasMessages ? 'Reply to Cache' : 'What happened?'} sending={sending} stopping={stopping} coarsePointer={coarsePointer} inputRef={messageInputRef} onChange={setDraft} onSubmit={submitDraft} onStop={stopReply} />
+            </div>
           </div>
-        </section>
-      </div>
+        </div>
+      </section>
       {contextOpen && profile && <div className="fixed inset-0 z-30 lg:hidden">
-        <button type="button" onClick={closeContext} className="absolute inset-0 bg-ink/35" aria-label="Close saved context" />
-        <section ref={contextDrawerRef} className="absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto rounded-t-[28px] bg-cream p-6 pb-8 shadow-[0_-12px_32px_-12px_rgba(43,38,34,0.28)]" role="dialog" aria-modal="true" aria-label={`${profile.nickname}'s saved context`}>
-          <button type="button" onClick={closeContext} className="absolute right-5 top-5 rounded-lg p-2 text-ink/60 hover:bg-ink/5 hover:text-ink" aria-label="Close saved context"><X className="size-5" /></button>
-          <div className="pr-10"><ContextPanel profile={profile} onEdit={() => { closeContext(); setEditing(true); }} editButtonRef={editButtonRef}><FamilyPanel instance="mobile" nickname={profile.nickname} household={household} loading={householdLoading} error={householdError} onInvite={invitePartner} onCancelInvite={cancelPartnerInvite} onRemove={removePartner} onRetry={() => session && void loadHousehold(session.access_token)} />{session && <GuidesPanel instance="mobile" accessToken={session.access_token} profile={profile} memories={memories} />}<MemoryManager instance="mobile" hasPartner={hasPartner} headingRef={mobileMemoryHeadingRef} memories={memories} limit={memoryLimit} loading={memoriesLoading} error={memoriesError} onUpdate={updateMemory} onDelete={deleteMemory} onRetry={() => session && void loadMemories(session.access_token)} /></ContextPanel></div>
+        <button type="button" onClick={closeContext} className="absolute inset-0 bg-ink/40" aria-label="Close saved context" />
+        <section ref={contextDrawerRef} className="absolute inset-x-0 bottom-0 flex max-h-[90dvh] flex-col rounded-t-[28px] bg-cream shadow-[0_-12px_32px_-12px_rgba(43,38,34,0.3)]" role="dialog" aria-modal="true" aria-label={`${profile.nickname}'s saved context`}>
+          <div className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-ink/20" aria-hidden="true" />
+          <div className="flex shrink-0 items-center justify-between gap-3 px-5 pt-3">
+            <div className="flex min-w-0 items-center gap-3"><ChildAvatar nickname={nickname} /><div className="min-w-0"><p className="truncate font-serif text-2xl leading-tight">{nickname}</p><p className="mt-0.5 text-[13px] text-ink/65">{ageLabel(profile)}</p></div></div>
+            <button type="button" onClick={closeContext} className="grid size-11 shrink-0 place-items-center rounded-xl text-ink/70 hover:bg-ink/5 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay" aria-label="Close saved context"><X className="size-5" /></button>
+          </div>
+          <div role="tablist" aria-label={`${nickname}’s details`} onKeyDown={moveDrawerTab} className="mx-4 mt-4 grid shrink-0 grid-cols-4 gap-1 rounded-2xl bg-linen p-1">
+            {DRAWER_TABS.map((tab) => <button key={tab.id} id={`drawer-tab-${tab.id}`} type="button" role="tab" aria-selected={drawerTab === tab.id} aria-controls="drawer-tab-panel" tabIndex={drawerTab === tab.id ? 0 : -1} onClick={() => setDrawerTab(tab.id)} className={`min-h-10 rounded-xl text-[13px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay ${drawerTab === tab.id ? 'bg-paper font-semibold text-ink shadow-sm' : 'text-ink/70 hover:text-ink'}`}>{tab.label}</button>)}
+          </div>
+          <div id="drawer-tab-panel" role="tabpanel" aria-labelledby={`drawer-tab-${drawerTab}`} className="min-h-0 flex-1 overflow-y-auto px-5 pb-8 pt-4 [&>section:first-child]:mt-0 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0">
+            {drawerTab === 'about' && <ContextPanel profile={profile} showHeader={false} onEdit={() => { closeContext(); setEditing(true); }} editButtonRef={editButtonRef} />}
+            {drawerTab === 'notes' && memoryManager('mobile')}
+            {drawerTab === 'guides' && guidesPanel('mobile')}
+            {drawerTab === 'family' && familyPanel('mobile')}
+          </div>
         </section>
       </div>}
       {editing && profile && <div className="fixed inset-0 z-40 grid place-items-center bg-ink/35 p-4" role="presentation"><section ref={editDialogRef} className="context-form-workspace flex max-h-[calc(100dvh-2rem)] w-full max-w-3xl flex-col" role="dialog" aria-modal="true" aria-labelledby="edit-context-title"><div className="flex shrink-0 items-start justify-between gap-5 border-b border-ink/10 px-5 py-5 sm:px-8 sm:py-6"><div><p className="app-eyebrow">Saved context</p><h2 id="edit-context-title" className="mt-2 font-serif text-3xl">Update {profile.nickname}’s context</h2><p className="mt-2 text-sm leading-relaxed text-ink/65">Keep the details that help Cache support your family up to date.</p></div><button ref={editCloseButtonRef} type="button" onClick={closeEditing} className="rounded-lg p-2 text-ink/60 transition hover:bg-ink/5 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta" aria-label="Close context editor"><X className="size-5" /></button></div><div className="min-h-0 overflow-y-auto px-5 py-6 sm:px-8 sm:py-8"><ProfileForm initialProfile={profile} onSave={(saved) => { setProfile(saved); closeEditing(); }} onCancel={closeEditing} /></div></section></div>}
