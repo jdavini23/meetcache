@@ -8,6 +8,7 @@ describe('pageMetaFor', () => {
 
   it('gives the privacy page its own canonical and title', () => {
     expect(pageMetaFor('/privacy')).toMatchObject({ canonical: 'https://www.meetcache.com/privacy', title: 'Privacy | Cache', noindex: false });
+    expect(pageMetaFor('/privacy').description).toMatch(/download or permanently delete/);
   });
 
   it('keeps the signed-in app out of the index', () => {

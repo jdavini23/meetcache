@@ -13,10 +13,15 @@ import Privacy from './components/Privacy';
 import SharedGuide from './components/SharedGuide';
 import { guideTokenFromPath } from './lib/guides';
 
-export default function App() {
-  if (window.location.pathname.startsWith('/app')) return <CacheApp />;
-  if (window.location.pathname === '/privacy') return <Privacy />;
-  if (window.location.pathname.startsWith('/g/')) return <SharedGuide token={guideTokenFromPath(window.location.pathname)} />;
+interface AppProps {
+  /** Set when rendering outside a browser, such as the build-time prerender. */
+  pathname?: string;
+}
+
+export default function App({ pathname = window.location.pathname }: AppProps) {
+  if (pathname.startsWith('/app')) return <CacheApp />;
+  if (pathname === '/privacy') return <Privacy />;
+  if (pathname.startsWith('/g/')) return <SharedGuide token={guideTokenFromPath(pathname)} />;
   const handleScrollToSignup = () => {
     const formElement = document.getElementById('hero-form-container');
     if (formElement) {

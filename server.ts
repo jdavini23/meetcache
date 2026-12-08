@@ -112,6 +112,7 @@ function startServer() {
   if (process.env.NODE_ENV === 'production') {
   const distPath = path.resolve(process.cwd(), 'dist');
   app.use(express.static(distPath));
+  app.get('/privacy', (_request, response) => response.sendFile(path.join(distPath, 'privacy.html')));
   app.get('*', (_request, response) => response.sendFile(path.join(distPath, 'index.html')));
   }
 

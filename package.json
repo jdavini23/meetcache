@@ -7,16 +7,17 @@
     "dev": "vite --port=3000 --host=0.0.0.0",
     "dev:api": "PORT=3001 tsx server.ts",
     "start": "NODE_ENV=production node dist/server.js",
-    "build": "vite build && esbuild server.ts --platform=node --format=esm --bundle --packages=external --outfile=dist/server.js",
+    "build": "npm run build:client && esbuild server.ts --platform=node --format=esm --bundle --packages=external --outfile=dist/server.js",
     "preview": "NODE_ENV=production node dist/server.js",
-    "clean": "rm -rf dist",
+    "clean": "rm -rf dist .prerender",
     "lint": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:api": "vitest run server.test.ts",
     "test:e2e": "playwright test",
-    "test:all": "npm run test && npm run test:e2e"
+    "test:all": "npm run test && npm run test:e2e",
+    "build:client": "vite build && vite build --ssr src/prerender.tsx --outDir .prerender && node scripts/prerender.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
