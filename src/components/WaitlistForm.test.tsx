@@ -202,6 +202,13 @@ describe('waitlist attribution helpers', () => {
     expect(readUtmParams('')).toEqual({});
   });
 
+  it('attributes signups from social short links when the URL carries no source', () => {
+    expect(readUtmParams('', '/tiktok')).toEqual({ utm_source: 'tiktok', utm_medium: 'social' });
+    expect(readUtmParams('?utm_campaign=dec9', '/Instagram/')).toEqual({ utm_source: 'instagram', utm_medium: 'social', utm_campaign: 'dec9' });
+    expect(readUtmParams('?utm_source=threads', '/tiktok')).toEqual({ utm_source: 'threads' });
+    expect(readUtmParams('', '/')).toEqual({});
+  });
+
   it('strips query strings and rejects invalid referrers', () => {
     expect(sanitizeReferrer('https://l.threads.net/path?u=private&e=me@example.com')).toBe('https://l.threads.net/path');
     expect(sanitizeReferrer('')).toBeNull();

@@ -6,14 +6,24 @@ import { supabase } from '../lib/supabase';
 
 const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign'] as const;
 
+// Short links for social bios (meetcache.com/tiktok). In-app browsers often drop
+// the referrer and people retype links without their query string, so the path
+// alone still says where a visitor came from. Keep in sync with vercel.json.
+export const CHANNEL_PATHS: Record<string, { utm_source: string; utm_medium: string }> = {
+  '/tiktok': { utm_source: 'tiktok', utm_medium: 'social' },
+  '/instagram': { utm_source: 'instagram', utm_medium: 'social' },
+};
+
 // Reads campaign tags from the landing URL so each signup can be attributed.
-export function readUtmParams(search: string) {
+export function readUtmParams(search: string, pathname = '/') {
   const params = new URLSearchParams(search);
   const utm: Partial<Record<typeof UTM_KEYS[number], string>> = {};
   for (const key of UTM_KEYS) {
     const value = params.get(key)?.trim().slice(0, 100);
     if (value) utm[key] = value;
   }
+  const channel = CHANNEL_PATHS[pathname.replace(/\/+$/, '').toLowerCase()];
+  if (channel && !utm.utm_source) return { ...channel, ...utm };
   return utm;
 }
 
@@ -90,7 +100,7 @@ export default function WaitlistForm({
           email: cleanEmail.toLowerCase(),
           source: idPrefix,
           referrer: sanitizeReferrer(document.referrer),
-          ...readUtmParams(window.location.search)
+          ...readUtmParams(window.location.search, window.location.pathname)
         });
 
       if (error) {
