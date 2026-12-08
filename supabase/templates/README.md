@@ -8,6 +8,7 @@ the subject shown below.
 | Template | File | Subject |
 | --- | --- | --- |
 | Magic link (sign-in) | `magic_link.html` | `Your Cache sign-in link` |
+| Confirm signup (first sign-in) | `confirm_signup.html` | `Confirm your email for Cache` |
 
 Notes:
 
