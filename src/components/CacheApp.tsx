@@ -215,9 +215,13 @@ function useModalFocus(
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const dialog = dialogRef.current;
     const focusableSelector = 'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])';
-    const focusableElements = (): HTMLElement[] => dialog
-      ? Array.from(dialog.querySelectorAll<HTMLElement>(focusableSelector))
-      : [];
+    // Roving-tabindex controls (inactive tabs) are focusable by script but not by Tab, so they
+    // must not count as the trap's first or last stop.
+    const focusableElements = (): HTMLElement[] => {
+      if (!dialog) return [];
+      const elements: HTMLElement[] = Array.from(dialog.querySelectorAll<HTMLElement>(focusableSelector));
+      return elements.filter((element) => element.tabIndex >= 0);
+    };
     (initialFocusRef?.current ?? focusableElements()[0])?.focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {

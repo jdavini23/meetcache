@@ -275,6 +275,30 @@ describe('CacheApp', () => {
     expect(screen.queryByRole('dialog', { name: "Milo's saved context" })).not.toBeInTheDocument();
   });
 
+  it('keeps Tab inside the saved-context drawer when inactive tabs come last in the DOM', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ memories: [], limit: 12, suggestions: [], household: null }), { status: 200, headers: { 'Content-Type': 'application/json' } }))));
+    getSession.mockResolvedValue({ data: { session: { access_token: 'token', user: { id: 'user-1' } } } });
+    from.mockImplementation((table: string) => {
+      if (table === 'child_profiles') return queryResult(savedProfile);
+      if (table === 'conversations') return queryResult({ id: 'conversation-1', child_profile_id: 'profile-1', user_id: 'user-1' });
+      return queryResult([]);
+    });
+    render(<CacheApp />);
+
+    await user.click(await screen.findByRole('button', { name: 'Open Milo’s saved context' }));
+    const drawer = screen.getByRole('dialog', { name: "Milo's saved context" });
+    await user.click(within(drawer).getByRole('tab', { name: 'Family' }));
+    await user.click(within(drawer).getByRole('tab', { name: 'Notes' }));
+
+    const tabbable = Array.from(drawer.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), textarea, input, select, [tabindex]'))
+      .filter((element) => element.tabIndex >= 0);
+    tabbable[tabbable.length - 1].focus();
+    await user.tab();
+    expect(drawer).toContainElement(document.activeElement as HTMLElement);
+    expect(within(drawer).getByRole('button', { name: 'Close saved context' })).toHaveFocus();
+  });
+
   it('traps focus in account settings and resets deletion confirmation when closed', async () => {
     const user = userEvent.setup();
     getSession.mockResolvedValue({ data: { session: { access_token: 'token', user: { id: 'user-1' } } } });
