@@ -15,6 +15,7 @@ import {
   isContextSummaryRequest,
   parseCoachingResponse,
   FirstResponseTimeoutError,
+  geminiThinkingLevelFromEnv,
   isTransientGeminiError,
   readConversationSummary,
   parseMemorySuggestions,
@@ -151,6 +152,17 @@ function authenticatedDependencies(
   };
 }
 
+describe('geminiThinkingLevelFromEnv', () => {
+  it('reads the four levels and keeps low otherwise', () => {
+    expect(geminiThinkingLevelFromEnv('minimal')).toBe('MINIMAL');
+    expect(geminiThinkingLevelFromEnv(' Medium ')).toBe('MEDIUM');
+    expect(geminiThinkingLevelFromEnv('high')).toBe('HIGH');
+    expect(geminiThinkingLevelFromEnv('low')).toBe('LOW');
+    expect(geminiThinkingLevelFromEnv(undefined)).toBe('LOW');
+    expect(geminiThinkingLevelFromEnv('fastest')).toBe('LOW');
+  });
+});
+
 describe('chat safety helpers', () => {
   it('recognizes greetings, context requests, and urgent safety concerns', () => {
     expect(isSimpleGreeting('Hello there!')).toBe(true);
@@ -246,6 +258,44 @@ describe('POST /api/chat', () => {
 
     expect(response.status).toBe(401);
     expect(response.body.error).toBe('Your session has expired. Please sign in again.');
+  });
+
+  it('uses the configured thinking level and logs how long each step took', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const dependencies = authenticatedDependencies([
+      mockQuery({ data: profile, error: null }),
+      mockQuery({ data: conversation, error: null }),
+      mockQuery({ data: null, error: null }),
+      mockQuery({ data: parentMessage, error: null }),
+      mockQuery({ data: [], error: null }),
+      mockQuery({ data: [], error: null }),
+      mockQuery({ data: null, error: null }),
+      mockQuery({ data: null, error: null }),
+    ]);
+    const app = createApp({ ...dependencies, geminiThinkingLevel: 'MINIMAL' } as never);
+
+    const response = await request(app).post('/api/chat')
+      .set('Authorization', 'Bearer token')
+      .send({ message: parentMessage.content, clientRequestId: parentMessage.client_request_id });
+
+    expect(response.status).toBe(200);
+    expect(dependencies.gemini.models.generateContent).toHaveBeenCalledWith(expect.objectContaining({
+      config: expect.objectContaining({ thinkingConfig: { thinkingLevel: 'MINIMAL' } }),
+    }));
+    const timingLog = info.mock.calls.map(([line]) => JSON.parse(String(line))).find((entry) => entry.event === 'chat_timing');
+    expect(timingLog).toEqual(expect.objectContaining({
+      model: 'test-model',
+      attempts: 1,
+      thinkingLevel: 'MINIMAL',
+      streamed: false,
+      authMs: expect.any(Number),
+      contextMs: expect.any(Number),
+      generatedMs: expect.any(Number),
+      savedMs: expect.any(Number),
+    }));
+    // Only timings and sizes are logged, never the conversation.
+    expect(JSON.stringify(timingLog)).not.toContain(parentMessage.content);
+    info.mockRestore();
   });
 
   it('persists a parent message and Gemini response', async () => {

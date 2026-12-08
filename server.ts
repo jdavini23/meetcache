@@ -3,8 +3,8 @@ import express from 'express';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { createClient } from '@supabase/supabase-js';
-import { GoogleGenAI } from '@google/genai';
-import { initServerSentry, positiveInteger, required, waitlistAlertFromEnv } from './server/config.js';
+import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { geminiThinkingLevelFromEnv, initServerSentry, positiveInteger, required, waitlistAlertFromEnv } from './server/config.js';
 import { logEvent } from './server/http.js';
 import { registerAccountRoutes } from './server/routes/account.js';
 import { registerChatRoutes } from './server/routes/chat.js';
@@ -16,7 +16,7 @@ import { registerWebhooksRoutes } from './server/routes/webhooks.js';
 import type { AppDependencies } from './server/types.js';
 
 // Public surface used by the Vercel function (api/index.ts) and the tests.
-export { initServerSentry, waitlistAlertFromEnv } from './server/config.js';
+export { geminiThinkingLevelFromEnv, initServerSentry, waitlistAlertFromEnv } from './server/config.js';
 export { partnerInviteEmail, waitlistAlertEmail, waitlistInviteEmail } from './server/email.js';
 export { FirstResponseTimeoutError, isTransientGeminiError } from './server/errors.js';
 export { parseMemorySuggestions } from './server/memory.js';
@@ -30,6 +30,7 @@ export function createApp({
   gemini,
   geminiModel,
   geminiFallbackModel,
+  geminiThinkingLevel = ThinkingLevel.LOW,
   generationRetryDelaysMs = [1000, 2000],
   rateLimitMax = 10,
   rateLimitWindowSeconds = 60,
@@ -46,6 +47,7 @@ export function createApp({
     gemini,
     geminiModel,
     geminiFallbackModel,
+    geminiThinkingLevel,
     generationRetryDelaysMs,
     rateLimitMax,
     rateLimitWindowSeconds,
@@ -85,6 +87,7 @@ function startServer() {
   const geminiApiKey = required('GEMINI_API_KEY');
   const geminiModel = process.env.GEMINI_MODEL || 'gemini-3.6-flash';
   const geminiFallbackModel = process.env.GEMINI_FALLBACK_MODEL || undefined;
+  const geminiThinkingLevel = geminiThinkingLevelFromEnv(process.env.GEMINI_THINKING_LEVEL);
   const rateLimitMax = positiveInteger(process.env.CHAT_RATE_LIMIT_MAX, 10);
   const rateLimitWindowSeconds = positiveInteger(process.env.CHAT_RATE_LIMIT_WINDOW_SECONDS, 60);
   const dailyLimitMax = positiveInteger(process.env.CHAT_DAILY_LIMIT_MAX, 100);
@@ -99,6 +102,7 @@ function startServer() {
     gemini,
     geminiModel,
     geminiFallbackModel,
+    geminiThinkingLevel,
     rateLimitMax,
     rateLimitWindowSeconds,
     dailyLimitMax,

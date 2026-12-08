@@ -1,6 +1,5 @@
 import type express from 'express';
 import * as Sentry from '@sentry/node';
-import { ThinkingLevel } from '@google/genai';
 import { formatChildAge } from '../../src/lib/childAge.js';
 import {
   classifySafetyConcern,
@@ -31,6 +30,7 @@ export function registerChatRoutes(app: express.Express, context: AppContext) {
     gemini,
     geminiModel,
     geminiFallbackModel,
+    geminiThinkingLevel,
     generationRetryDelaysMs,
     rateLimitMax,
     rateLimitWindowSeconds,
@@ -124,6 +124,13 @@ export function registerChatRoutes(app: express.Express, context: AppContext) {
   });
 
   app.post('/api/chat', async (request, response) => {
+  // Milliseconds since the request arrived at each step, logged once as chat_timing
+  // so slow replies can be traced to the database, Gemini or saving.
+  const requestStartedAt = performance.now();
+  const timing: Record<string, number> = {};
+  const markTiming = (step: string) => {
+    if (timing[step] === undefined) timing[step] = Math.round(performance.now() - requestStartedAt);
+  };
   const message = typeof request.body?.message === 'string' ? request.body.message.trim() : '';
   const clientRequestId = typeof request.body?.clientRequestId === 'string' ? request.body.clientRequestId : '';
   if (!message || message.length > 4000) return sendError(response, 400, 'Please send a message up to 4,000 characters.');
@@ -134,6 +141,7 @@ export function registerChatRoutes(app: express.Express, context: AppContext) {
   const authenticated = await getAuthenticatedUser(request, response, supabase);
   if (!authenticated) return;
   const userId = authenticated.user.id;
+  markTiming('authMs');
   let parentMessage: StoredMessage | null = null;
   let responseSaved = false;
   const failureSecrets = [message];
@@ -187,6 +195,7 @@ export function registerChatRoutes(app: express.Express, context: AppContext) {
       response.setHeader('Retry-After', '3600');
       return response.status(429).json({ error: 'You’ve reached today’s message limit. Cache will be ready again tomorrow.' });
     }
+    markTiming('limitsMs');
 
     if (existingChatResponse) {
       const expectedStatus = existingChatResponse.parentMessage.response_status;
@@ -234,15 +243,30 @@ export function registerChatRoutes(app: express.Express, context: AppContext) {
       parentMessage = createdParentMessage as StoredMessage;
     }
 
-    const { data: priorMessages, error: historyError } = await supabase.from('messages')
-      .select('role, content, created_at')
-      .eq('conversation_id', conversation.id)
-      .neq('id', parentMessage.id)
-      .order('created_at', { ascending: false })
-      .limit(historyWindowSize);
+    const isContextSummary = isContextSummaryRequest(message);
+    const safetyCategory = classifySafetyConcern(message);
+    const repliesWithoutModel = isContextSummary || isSimpleGreeting(message) || safetyCategory !== 'none';
+    // History and memories are independent reads, so they run together.
+    const [historyResult, memoryResult] = await Promise.all([
+      supabase.from('messages')
+        .select('role, content, created_at')
+        .eq('conversation_id', conversation.id)
+        .neq('id', parentMessage.id)
+        .order('created_at', { ascending: false })
+        .limit(historyWindowSize),
+      repliesWithoutModel
+        ? Promise.resolve({ data: [], error: null })
+        : supabase.from('child_memories')
+          .select('id, memory_type, content')
+          .eq('child_profile_id', profile.id)
+          .order('created_at', { ascending: false })
+          .limit(12),
+    ]);
+    const { data: priorMessages, error: historyError } = historyResult;
     if (historyError) throw historyError;
+    markTiming('contextMs');
 
-    if (isContextSummaryRequest(message)) {
+    if (isContextSummary) {
       const { data: assistantMessage, error: assistantMessageError } = await supabase.from('messages').insert({
         conversation_id: conversation.id,
         user_id: userId,
@@ -257,8 +281,7 @@ export function registerChatRoutes(app: express.Express, context: AppContext) {
       return response.status(200).json({ parentMessage, message: assistantMessage });
     }
 
-    const safetyCategory = classifySafetyConcern(message);
-    if (isSimpleGreeting(message) || safetyCategory !== 'none') {
+    if (repliesWithoutModel) {
       const { data: assistantMessage, error: assistantMessageError } = await supabase.from('messages').insert({
         conversation_id: conversation.id,
         user_id: userId,
@@ -277,11 +300,7 @@ export function registerChatRoutes(app: express.Express, context: AppContext) {
       return response.status(200).json({ parentMessage, message: assistantMessage });
     }
 
-    const { data: memoryData, error: memoryError } = await supabase.from('child_memories')
-      .select('id, memory_type, content')
-      .eq('child_profile_id', profile.id)
-      .order('created_at', { ascending: false })
-      .limit(12);
+    const { data: memoryData, error: memoryError } = memoryResult;
     if (memoryError) throw memoryError;
     const availableMemories = (memoryData ?? []) as StoredMemory[];
 
@@ -303,7 +322,7 @@ export function registerChatRoutes(app: express.Express, context: AppContext) {
       config: {
         abortSignal: generationDeadline,
         responseMimeType: 'application/json',
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        thinkingConfig: { thinkingLevel: geminiThinkingLevel },
         responseJsonSchema: {
           type: 'object',
           additionalProperties: false,
@@ -329,7 +348,11 @@ export function registerChatRoutes(app: express.Express, context: AppContext) {
       response.flushHeaders();
       streamStarted = true;
     }
+    let attemptsUsed = 0;
+    let modelUsed = geminiModel;
     const generateOnce = async (model: string) => {
+      attemptsUsed += 1;
+      modelUsed = model;
       if (!wantsStream) {
         const generated = await gemini.models.generateContent({ ...generationRequest, model });
         generatedText = generated.text ?? '';
@@ -359,6 +382,7 @@ export function registerChatRoutes(app: express.Express, context: AppContext) {
         const iterator = chunks[Symbol.asyncIterator]();
         let next = await beforeFirstResponse(iterator.next());
         clearTimeout(firstResponseTimer);
+        markTiming('firstChunkMs');
         for (; !next.done; next = await iterator.next()) {
           const chunk = next.value;
           generatedText += chunk.text ?? '';
@@ -374,6 +398,7 @@ export function registerChatRoutes(app: express.Express, context: AppContext) {
             continue;
           }
           if (partial.content.length > streamedLength) {
+            markTiming('firstWordMs');
             writeStreamEvent('delta', { text: partial.content.slice(streamedLength) });
             streamedLength = partial.content.length;
           }
@@ -412,6 +437,7 @@ export function registerChatRoutes(app: express.Express, context: AppContext) {
         if (generationDeadline.aborted) throw error;
       }
     }
+    markTiming('generatedMs');
     const parsedResponse = parseCoachingResponse(generatedText.trim(), availableMemories);
     if (!parsedResponse) throw new Error('Gemini returned an invalid structured response.');
     const modelSafetyCategory = parsedResponse.safetyCategory;
@@ -439,8 +465,20 @@ export function registerChatRoutes(app: express.Express, context: AppContext) {
     });
     if (assistantMessageError || !assistantMessage) throw assistantMessageError ?? new Error('Unable to save the response.');
     responseSaved = true;
-    await markChatRequest(parentMessage.id, 'completed');
-    await supabase.from('conversations').update({ updated_at: new Date().toISOString() }).eq('id', conversation.id);
+    await Promise.all([
+      markChatRequest(parentMessage.id, 'completed'),
+      supabase.from('conversations').update({ updated_at: new Date().toISOString() }).eq('id', conversation.id),
+    ]);
+    markTiming('savedMs');
+    logEvent('chat_timing', response.locals.requestId, {
+      ...timing,
+      model: modelUsed,
+      attempts: attemptsUsed,
+      thinkingLevel: geminiThinkingLevel,
+      promptChars: prompt.length,
+      replyChars: assistantContent.length,
+      streamed: streamStarted,
+    });
     const result = { parentMessage, message: { ...assistantMessage, used_memories: usedMemories } };
     // Only a full window means older messages exist that the summary may need to absorb.
     const refreshSummary = () => historyWindow.length === historyWindowSize
