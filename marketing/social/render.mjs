@@ -153,11 +153,20 @@ for (const [name, f] of Object.entries(formats)) {
       const el = page.locator(`#s${i}`);
       const outside = await el.evaluate((node, safe) => {
         const box = node.getBoundingClientRect();
-        return [...node.querySelectorAll('.content *')]
-          .filter((c) => c.children.length === 0 && c.textContent.trim())
-          .map((c) => ({ text: c.textContent.trim().slice(0, 40), r: c.getBoundingClientRect() }))
-          .filter(({ r }) => r.top - box.top < safe.top || r.bottom - box.top > safe.bottom || r.right - box.left > safe.right)
-          .map(({ text }) => text);
+        // Measure every line of every text node, so a headline with an accent or a
+        // bubble with a label is checked line by line, not just its innermost element.
+        const found = [];
+        for (const content of node.querySelectorAll('.content')) {
+          const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
+          for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+            if (!text.textContent.trim()) continue;
+            const range = document.createRange();
+            range.selectNodeContents(text);
+            const out = [...range.getClientRects()].some((r) => r.width && (r.top - box.top < safe.top || r.bottom - box.top > safe.bottom || r.right - box.left > safe.right));
+            if (out) found.push(text.textContent.trim().slice(0, 40));
+          }
+        }
+        return found;
       }, f.safe);
       if (outside.length) problems.push(`${name}/${post.id} slide ${i}: outside safe area: ${outside.join(' | ')}`);
       await el.screenshot({ path: join(dir, `${post.id}-${i}.png`) });

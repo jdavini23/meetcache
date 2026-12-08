@@ -83,7 +83,7 @@
         { "type": "statement", "theme": "dark", "title": "No *diagnoses.*", "body": "Cache won’t save medical details or diagnoses as memories, and it won’t guess at labels for your kid." },
         { "type": "list", "eyebrow": "Your data", "title": "And you can leave *anytime.*", "items": [
           { "title": "Download everything", "body": "Export your saved context and chat history." },
-          { "title": "Delete your account", "body": "Removes your account and your child’s data." },
+          { "title": "Delete your account", "body": "Removes your account and its data. If you share a family, your partner keeps it." },
           { "title": "Your chats stay yours", "body": "Your partner sees shared memories, never your conversations." }
         ], "note": "Everyday parenting guidance, not medical or professional care." },
         { "type": "cta", "title": "Built by a parent who wanted *the same.*" }
