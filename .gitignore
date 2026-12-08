@@ -1,6 +1,7 @@
 node_modules/
 build/
 dist/
+.prerender/
 coverage/
 playwright-report/
 test-results/

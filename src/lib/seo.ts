@@ -1,8 +1,12 @@
 export const SITE_ORIGIN = 'https://www.meetcache.com';
 
+const PRIVACY_DESCRIPTION =
+  'How Cache stores the child context and conversations you share, and how to download or permanently delete your data.';
+
 interface PageMeta {
   canonical: string;
   title?: string;
+  description?: string;
   noindex: boolean;
 }
 
@@ -15,7 +19,7 @@ export function pageMetaFor(pathname: string): PageMeta {
     return { canonical: `${SITE_ORIGIN}/`, title: 'Care guide | Cache', noindex: true };
   }
   if (pathname === '/privacy') {
-    return { canonical: `${SITE_ORIGIN}/privacy`, title: 'Privacy | Cache', noindex: false };
+    return { canonical: `${SITE_ORIGIN}/privacy`, title: 'Privacy | Cache', description: PRIVACY_DESCRIPTION, noindex: false };
   }
   return { canonical: `${SITE_ORIGIN}/`, noindex: false };
 }
@@ -39,6 +43,9 @@ export function applyPageMeta(pathname: string = window.location.pathname): void
   canonical.href = meta.canonical;
 
   if (meta.title) document.title = meta.title;
+  if (meta.description) {
+    document.head.querySelector('meta[name="description"]')?.setAttribute('content', meta.description);
+  }
 
   const existingRobots = document.head.querySelector('meta[name="robots"]');
   if (meta.noindex) {
