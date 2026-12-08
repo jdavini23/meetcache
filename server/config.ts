@@ -1,4 +1,5 @@
 import * as Sentry from '@sentry/node';
+import { ThinkingLevel } from '@google/genai';
 import type { WaitlistAlertConfig } from './types.js';
 
 export const required = (name: string) => {
@@ -10,6 +11,18 @@ export const required = (name: string) => {
 export function positiveInteger(value: string | undefined, fallback: number) {
   const parsed = Number(value);
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+// GEMINI_THINKING_LEVEL (minimal, low, medium or high) sets how much Gemini
+// thinks before a chat reply. Less thinking starts the reply sooner. Anything
+// else keeps the default, low.
+export function geminiThinkingLevelFromEnv(value: string | undefined): ThinkingLevel {
+  switch (value?.trim().toLowerCase()) {
+    case 'minimal': return ThinkingLevel.MINIMAL;
+    case 'medium': return ThinkingLevel.MEDIUM;
+    case 'high': return ThinkingLevel.HIGH;
+    default: return ThinkingLevel.LOW;
+  }
 }
 
 // Shared by the local server and the Vercel function. Returns whether Sentry is on.

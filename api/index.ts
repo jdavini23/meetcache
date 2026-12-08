@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import { GoogleGenAI } from '@google/genai';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import * as Sentry from '@sentry/node';
-import { createApp, initServerSentry, waitlistAlertFromEnv } from '../server.js';
+import { createApp, geminiThinkingLevelFromEnv, initServerSentry, waitlistAlertFromEnv } from '../server.js';
 
 // Initialize before the rest of the app is built.
 const sentryEnabled = initServerSentry();
@@ -29,6 +29,7 @@ const app = createApp({
   gemini: new GoogleGenAI({ apiKey: required('GEMINI_API_KEY') }),
   geminiModel: process.env.GEMINI_MODEL || 'gemini-3.6-flash',
   geminiFallbackModel: process.env.GEMINI_FALLBACK_MODEL || undefined,
+  geminiThinkingLevel: geminiThinkingLevelFromEnv(process.env.GEMINI_THINKING_LEVEL),
   rateLimitMax: positiveInteger(process.env.CHAT_RATE_LIMIT_MAX, 10),
   rateLimitWindowSeconds: positiveInteger(process.env.CHAT_RATE_LIMIT_WINDOW_SECONDS, 60),
   dailyLimitMax: positiveInteger(process.env.CHAT_DAILY_LIMIT_MAX, 100),

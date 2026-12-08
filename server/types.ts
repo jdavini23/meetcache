@@ -1,4 +1,4 @@
-import type { GoogleGenAI } from '@google/genai';
+import type { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import type { SafetyCategory } from '../src/lib/safety.js';
 
 export type WaitlistAlertConfig = {
@@ -20,6 +20,9 @@ export type AppDependencies = {
   geminiModel: string;
   // Tried once after the primary model keeps failing with an overload error.
   geminiFallbackModel?: string;
+  // How much Gemini thinks before a chat reply. More thinking delays the first
+  // streamed word; see geminiThinkingLevelFromEnv.
+  geminiThinkingLevel?: ThinkingLevel;
   // Waits before each retry of the primary model after an overload error.
   generationRetryDelaysMs?: number[];
   rateLimitMax?: number;

@@ -33,6 +33,7 @@ The test suite uses mocked Supabase and Gemini responses, so it does not require
 
 - `VITE_SUPABASE_*` values are intentionally browser-visible. `SUPABASE_SERVICE_ROLE_KEY` and `GEMINI_API_KEY` must only be available to `server.ts`.
 - `GEMINI_MODEL` defaults to `gemini-3.6-flash`, so the server model can be updated without changing application code.
+- `GEMINI_THINKING_LEVEL` (`minimal`, `low`, `medium` or `high`, default `low`) sets how much Gemini thinks before a chat reply. Less thinking starts replies sooner. Each reply logs a `chat_timing` event with the milliseconds to each step (auth, limits, context, first Gemini chunk, first streamed word, generated, saved), the model and the attempt count, and never message text.
 - When Gemini is overloaded (429, 500, 503 or 504 before any text arrives),
   chat retries the primary model twice (after 1s and 2s), then tries
   `GEMINI_FALLBACK_MODEL` once if it is set, all within the generation timeout.
