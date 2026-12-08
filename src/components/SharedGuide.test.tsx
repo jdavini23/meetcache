@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import SharedGuide from './SharedGuide';
 
 const token = 'a'.repeat(43);
@@ -37,7 +37,8 @@ describe('SharedGuide', () => {
     const basics = screen.getByRole('region', { name: 'The basics' });
     expect(within(basics).getAllByRole('term').map((term) => term.textContent)).toEqual(['Emergency contacts', 'Allergies']);
     expect(screen.getByText(/Shared by Sam with Cache\. Sam can update or turn off this guide at any time\./)).toBeInTheDocument();
-    expect(document.title).toBe('Caring for Leo');
+    // The title is set in an effect, which can run after the heading has rendered.
+    await waitFor(() => expect(document.title).toBe('Caring for Leo'));
   });
 
   it('reveals nothing when the guide is off', async () => {
