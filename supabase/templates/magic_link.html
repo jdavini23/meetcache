@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta http-equiv="X-UA-Compatible" content="IE=edge"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>Your Cache sign-in link</title>
+<style>
+  @media (prefers-color-scheme: dark) {
+    .bg-page { background-color: #1f1b18 !important; }
+    .bg-card { background-color: #2b2622 !important; border-color: #3d3631 !important; }
+    .t-ink { color: #faf6f0 !important; }
+    .t-body { color: #d9d2ca !important; }
+    .t-muted { color: #a69e96 !important; }
+    .t-link { color: #e08566 !important; }
+    .rule { border-color: #3d3631 !important; }
+  }
+</style>
+</head>
+<body class="bg-page" style="margin:0;padding:0;background-color:#faf6f0;">
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">Tap the button to sign in. The link works once and expires in 1 hour.&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>
+<table role="presentation" class="bg-page" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#faf6f0" style="background-color:#faf6f0;"><tr><td align="center" style="padding-top:32px;padding-bottom:32px;padding-left:16px;padding-right:16px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;"><tr><td class="bg-card" bgcolor="#ffffff" style="background-color:#ffffff;border:1px solid #e9e4dd;border-radius:24px;padding-top:36px;padding-bottom:36px;padding-left:32px;padding-right:32px;">
+<p class="t-ink" style="margin:0;font-family:Georgia,'Times New Roman',serif;font-size:22px;line-height:28px;color:#2b2622;font-weight:bold;">cache<span style="color:#c9603f;">.</span></p>
+<h1 class="t-ink" style="margin-top:28px;margin-bottom:0;font-family:Georgia,'Times New Roman',serif;font-size:28px;line-height:34px;color:#2b2622;font-weight:normal;">Your sign-in link is ready.</h1>
+<p class="t-body" style="margin-top:16px;margin-bottom:0;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:24px;color:#4a443f;">Tap the button below to sign in to Cache as <strong class="t-ink" style="color:#2b2622;">{{ .Email }}</strong>.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:28px;"><tr><td bgcolor="#c9603f" style="background-color:#c9603f;border-radius:12px;">
+<a href="{{ .ConfirmationURL }}" style="display:inline-block;padding-top:14px;padding-bottom:14px;padding-left:24px;padding-right:24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:20px;color:#ffffff;font-weight:bold;text-decoration:none;">Sign in to Cache</a>
+</td></tr></table>
+<p class="t-muted" style="margin-top:20px;margin-bottom:0;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:20px;color:#6b645e;">The link works once and expires in 1 hour. If it has expired, request a new one from the sign-in page.</p>
+<p class="t-muted" style="margin-top:20px;margin-bottom:0;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:20px;color:#6b645e;">Button not working? Copy this link into your browser:<br><a class="t-link" href="{{ .ConfirmationURL }}" style="color:#c9603f;word-break:break-all;">{{ .ConfirmationURL }}</a></p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:28px;"><tr><td class="rule" style="border-top:1px solid #e9e4dd;font-size:0;line-height:0;">&nbsp;</td></tr></table>
+<p class="t-muted" style="margin-top:20px;margin-bottom:0;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:20px;color:#6b645e;">Didn’t ask to sign in? You can safely ignore this email. Nobody can get into your account without this link.</p>
+<p class="t-muted" style="margin-top:20px;margin-bottom:0;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;color:#8a837c;">Cache offers general parenting guidance and is not medical, mental-health, or emergency care.</p>
+</td></tr></table>
+</td></tr></table>
+</body></html>
