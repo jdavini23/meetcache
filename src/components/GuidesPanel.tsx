@@ -3,6 +3,7 @@ import { BookOpen, Loader2, Plus } from 'lucide-react';
 import type { ChildMemory, ChildProfile } from '../lib/types';
 import { guideStatus, type CareGuide } from '../lib/guides';
 import GuideBuilder, { type GuideSaveInput, type GuideSaveResult } from './GuideBuilder';
+import GuideLinkShare from './GuideLinkShare';
 
 export interface GuidesPanelProps {
   instance: 'desktop' | 'mobile';
@@ -39,7 +40,8 @@ export default function GuidesPanel({ instance, accessToken, profile, memories }
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState<CareGuide | 'new' | null>(null);
-  const [confirmingOff, setConfirmingOff] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<{ id: string; action: 'off' | 'link' } | null>(null);
+  const [newLink, setNewLink] = useState<{ id: string; url: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
   const titleId = `${instance}-guides-title`;
@@ -94,9 +96,27 @@ export default function GuidesPanel({ instance, accessToken, profile, memories }
       if (!response.ok) throw new Error(await readError(response, 'Cache could not turn off the guide right now.'));
       const body = await response.json();
       setGuides((current) => current.map((item) => item.id === guide.id ? body.guide ?? { ...item, revoked_at: new Date().toISOString() } : item));
-      setConfirmingOff(null);
+      setConfirming(null);
+      if (newLink?.id === guide.id) setNewLink(null);
     } catch (turnOffError) {
       setActionError(turnOffError instanceof Error ? turnOffError.message : 'Cache could not turn off the guide right now.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const makeNewLink = async (guide: CareGuide) => {
+    setBusyId(guide.id);
+    setActionError('');
+    try {
+      const response = await fetch(`/api/guides/${guide.id}/link`, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` } });
+      if (!response.ok) throw new Error(await readError(response, 'Cache could not make a new link right now.'));
+      const body = await response.json();
+      if (body?.guide) setGuides((current) => current.map((item) => item.id === guide.id ? body.guide : item));
+      if (typeof body?.guideUrl === 'string') setNewLink({ id: guide.id, url: body.guideUrl });
+      setConfirming(null);
+    } catch (linkError) {
+      setActionError(linkError instanceof Error ? linkError.message : 'Cache could not make a new link right now.');
     } finally {
       setBusyId(null);
     }
@@ -115,13 +135,25 @@ export default function GuidesPanel({ instance, accessToken, profile, memories }
         return <li key={guide.id} className={`rounded-xl border border-ink/10 p-3 text-sm ${active ? 'bg-white/70' : 'bg-transparent text-ink/55'}`}>
           <p className="font-semibold">{guide.recipient_label}</p>
           <p className="mt-0.5 text-xs text-ink/60">{statusLine(guide)} · {opensLine(guide)}</p>
-          {active && (confirmingOff === guide.id ? <div className="mt-2 rounded-lg bg-red-50/70 p-2.5">
-            <p className="text-xs text-ink/75">Turn off this link? {guide.recipient_label} will see “This guide is no longer shared”.</p>
-            <div className="mt-2 flex gap-2"><button type="button" disabled={busyId === guide.id} onClick={() => void turnOff(guide)} className="rounded-lg bg-red-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{busyId === guide.id ? 'Turning off…' : 'Turn off'}</button><button type="button" disabled={busyId === guide.id} onClick={() => setConfirmingOff(null)} className="memory-suggestion-secondary">Cancel</button></div>
-          </div> : <div className="mt-2 flex gap-3 text-xs font-semibold">
+          {active && confirming?.id === guide.id && <div className={`mt-2 rounded-lg p-2.5 ${confirming.action === 'off' ? 'bg-red-50/70' : 'bg-sage/10'}`}>
+            <p className="text-xs text-ink/75">{confirming.action === 'off'
+              ? `Turn off this link? ${guide.recipient_label} will see “This guide is no longer shared”.`
+              : `Make a new link? The link ${guide.recipient_label} has now will stop working, so send them the new one.`}</p>
+            <div className="mt-2 flex gap-2">
+              <button type="button" disabled={busyId === guide.id} onClick={() => void (confirming.action === 'off' ? turnOff(guide) : makeNewLink(guide))} className={`rounded-lg px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50 ${confirming.action === 'off' ? 'bg-red-700' : 'bg-sage'}`}>{busyId === guide.id ? 'Working…' : confirming.action === 'off' ? 'Turn off' : 'Make new link'}</button>
+              <button type="button" disabled={busyId === guide.id} onClick={() => setConfirming(null)} className="memory-suggestion-secondary">Cancel</button>
+            </div>
+          </div>}
+          {active && confirming?.id !== guide.id && <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs font-semibold">
             <button type="button" onClick={() => setEditing(guide)} className="text-sage hover:text-ink">Edit</button>
-            <button type="button" onClick={() => setConfirmingOff(guide.id)} className="text-ink/55 hover:text-red-800">Turn off</button>
-          </div>)}
+            <button type="button" onClick={() => setConfirming({ id: guide.id, action: 'link' })} className="text-sage hover:text-ink">New link</button>
+            <button type="button" onClick={() => setConfirming({ id: guide.id, action: 'off' })} className="text-ink/55 hover:text-red-800">Turn off</button>
+          </div>}
+          {active && newLink?.id === guide.id && <div className="mt-2 text-xs">
+            <p className="text-ink/70">Send {guide.recipient_label} this new link. It’s shown only here.</p>
+            <GuideLinkShare url={newLink.url} inputId={`${instance}-guide-link-${guide.id}`} nickname={profile.nickname} senderName={guide.sender_name} />
+            <button type="button" onClick={() => setNewLink(null)} className="mt-2 font-semibold text-ink/55 hover:text-ink">Done</button>
+          </div>}
         </li>;
       })}
     </ul>}
