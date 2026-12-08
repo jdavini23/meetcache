@@ -329,6 +329,41 @@ describe('CacheApp', () => {
     expect(input).toHaveValue('Help me think through a hard moment with Milo.\nOne more detail');
   });
 
+  it('keeps the latest reply in view when content below it loads afterwards', async () => {
+    const observed: { callback: ResizeObserverCallback; target?: Element }[] = [];
+    vi.stubGlobal('ResizeObserver', class {
+      private entry: { callback: ResizeObserverCallback; target?: Element };
+      constructor(callback: ResizeObserverCallback) { this.entry = { callback }; observed.push(this.entry); }
+      observe(target: Element) { this.entry.target = target; }
+      disconnect() {}
+      unobserve() {}
+    });
+    getSession.mockResolvedValue({ data: { session: { access_token: 'token', user: { id: 'user-1' } } } });
+    from.mockImplementation((table: string) => {
+      if (table === 'child_profiles') return queryResult(savedProfile);
+      if (table === 'conversations') return queryResult({ id: 'conversation-1', child_profile_id: 'profile-1', user_id: 'user-1' });
+      if (table === 'messages') return queryResult([{ id: 'assistant-1', conversation_id: 'conversation-1', user_id: 'user-1', role: 'assistant', content: 'Try a visual timer.', created_at: '2026-01-01T00:00:00.000Z' }]);
+      return queryResult([]);
+    });
+    render(<CacheApp />);
+    await screen.findByText('Try a visual timer.');
+
+    const conversation = observed.find((entry) => entry.target?.contains(screen.getByText('Try a visual timer.')));
+    expect(conversation?.target).toBeDefined();
+    const target = conversation!.target as HTMLElement;
+    const scrollIntoView = vi.mocked(HTMLElement.prototype.scrollIntoView);
+    scrollIntoView.mockClear();
+
+    Object.defineProperty(target, 'offsetHeight', { configurable: true, value: 900 });
+    conversation!.callback([], {} as ResizeObserver);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'end' });
+
+    scrollIntoView.mockClear();
+    Object.defineProperty(target, 'offsetHeight', { configurable: true, value: 600 });
+    conversation!.callback([], {} as ResizeObserver);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
   it('shows persisted memory suggestions below the related Cache reply and dismisses one explicitly', async () => {
     const user = userEvent.setup();
     const fetchMock = vi.fn((url: string) => {

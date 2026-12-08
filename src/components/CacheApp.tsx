@@ -553,6 +553,7 @@ export default function CacheApp() {
   const sendLock = useRef(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesListRef = useRef<HTMLDivElement>(null);
+  const messagesContentRef = useRef<HTMLDivElement>(null);
   const contextDrawerRef = useRef<HTMLElement>(null);
   const accountDialogRef = useRef<HTMLElement>(null);
   const accountCloseButtonRef = useRef<HTMLButtonElement>(null);
@@ -893,6 +894,22 @@ export default function CacheApp() {
       setHasUnreadMessages(true);
     }
   }, [messages.length, sending, streamingReply]);
+
+  // Memory suggestions, used-note chips and late font loads all grow the conversation after the
+  // message-count scroll above has run. Keep a reader who was at the latest message pinned there.
+  useEffect(() => {
+    const content = messagesContentRef.current;
+    if (!content || typeof ResizeObserver === 'undefined') return;
+    let previousHeight = content.offsetHeight;
+    const observer = new ResizeObserver(() => {
+      const height = content.offsetHeight;
+      const grew = height > previousHeight;
+      previousHeight = height;
+      if (grew && isNearLatestRef.current && !prependScrollRef.current) messagesEndRef.current?.scrollIntoView({ block: 'end' });
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [appState]);
 
   const draftStorageKey = session && profile ? `${CHAT_DRAFT_STORAGE_PREFIX}${session.user.id}:${profile.id}` : null;
   useEffect(() => {
@@ -1322,7 +1339,7 @@ export default function CacheApp() {
           </div>
         </div>}
         <div ref={messagesListRef} onScroll={updateMessageScrollPosition} className="min-h-0 flex-1 overflow-y-auto overscroll-contain" aria-live="polite">
-          <div className="mx-auto flex w-full max-w-[728px] flex-col gap-7 px-[18px] py-6 sm:px-6 sm:py-9 xl:max-w-[972px]">
+          <div ref={messagesContentRef} className="mx-auto flex w-full max-w-[728px] flex-col gap-7 px-[18px] py-6 sm:px-6 sm:py-9 xl:max-w-[972px]">
             {hasEarlierMessages && <div className="flex flex-col items-center gap-1.5">
               <button type="button" onClick={() => void loadEarlierMessages()} disabled={loadingEarlierMessages} className="flex min-h-9 items-center gap-1.5 rounded-full border border-ink/10 bg-white px-3 py-1.5 text-xs font-semibold text-ink/70 transition hover:text-ink disabled:cursor-wait disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay">
                 {loadingEarlierMessages ? <><Loader2 className="size-3 animate-spin" /> Loading…</> : <><ChevronUp className="size-3" /> Show earlier messages</>}
