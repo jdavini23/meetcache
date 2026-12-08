@@ -42,6 +42,8 @@ export interface ChildMemory {
   memory_type: MemoryType;
   content: string;
   parent_action: 'accepted' | 'edited';
+  // Memories are shared with a partner; false means someone else in the family saved it.
+  added_by_me?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -58,4 +60,17 @@ export interface UsedMemory {
   memory_id: string | null;
   memory_type: MemoryType;
   content: string;
+}
+
+export interface HouseholdMember {
+  id: string;
+  role: 'owner' | 'partner';
+  is_me: boolean;
+  email: string | null;
+  joined_at: string;
+}
+
+export interface Household {
+  members: HouseholdMember[];
+  invite: { email: string; expires_at: string } | null;
 }

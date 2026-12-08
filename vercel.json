@@ -7,7 +7,8 @@
   },
   "headers": [
     { "source": "/app", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
-    { "source": "/app/(.*)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] }
+    { "source": "/app/(.*)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] },
+    { "source": "/g/(.*)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }, { "key": "Referrer-Policy", "value": "no-referrer" }, { "key": "Cache-Control", "value": "no-store" }] }
   ],
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api" },
@@ -15,6 +16,7 @@
     { "source": "/readyz", "destination": "/api" },
     { "source": "/privacy", "destination": "/index.html" },
     { "source": "/app", "destination": "/index.html" },
-    { "source": "/app/(.*)", "destination": "/index.html" }
+    { "source": "/app/(.*)", "destination": "/index.html" },
+    { "source": "/g/(.*)", "destination": "/index.html" }
   ]
 }

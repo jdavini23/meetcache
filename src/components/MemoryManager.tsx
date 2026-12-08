@@ -22,6 +22,8 @@ export interface MemoryManagerProps {
   loading: boolean;
   error: string;
   instance: 'desktop' | 'mobile';
+  // When a partner shares the family, memories they saved are labeled as theirs.
+  hasPartner?: boolean;
   headingRef?: RefObject<HTMLHeadingElement | null>;
   onUpdate: (memoryId: string, content: string) => Promise<string | null>;
   onDelete: (memoryId: string) => Promise<string | null>;
@@ -29,7 +31,7 @@ export interface MemoryManagerProps {
 }
 
 // Lists the parent-approved memories Cache may reuse, with edit and remove controls.
-export default function MemoryManager({ memories, limit, loading, error, instance, headingRef, onUpdate, onDelete, onRetry }: MemoryManagerProps) {
+export default function MemoryManager({ memories, limit, loading, error, instance, hasPartner = false, headingRef, onUpdate, onDelete, onRetry }: MemoryManagerProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
@@ -91,7 +93,7 @@ export default function MemoryManager({ memories, limit, loading, error, instanc
     <div className="flex items-start justify-between gap-3">
       <div>
         <h3 ref={headingRef} id={titleId} tabIndex={-1} className="font-serif text-xl outline-none focus-visible:ring-2 focus-visible:ring-terracotta">What Cache remembers</h3>
-        <p className="mt-1 text-xs leading-relaxed text-ink/55">Only details you chose to save.</p>
+        <p className="mt-1 text-xs leading-relaxed text-ink/55">{hasPartner ? 'Only details you or your partner chose to save.' : 'Only details you chose to save.'}</p>
       </div>
       <span className="shrink-0 rounded-full bg-sage/10 px-2 py-1 text-[11px] font-semibold text-sage">{memories.length} of {limit}</span>
     </div>
@@ -120,6 +122,7 @@ export default function MemoryManager({ memories, limit, loading, error, instanc
                 <div className="mt-3 flex gap-2"><button type="button" disabled={saving} onClick={() => void removeMemory(memory.id)} className="rounded-lg bg-red-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{saving ? 'Removing…' : 'Remove'}</button><button type="button" disabled={saving} onClick={cancel} className="memory-suggestion-secondary">Cancel</button></div>
               </> : <>
                 <p className="text-sm leading-relaxed text-ink/75">{memory.content}</p>
+                {hasPartner && memory.added_by_me === false && <p className="mt-1 text-[11px] font-medium text-ink/50">Added by your partner</p>}
                 <div className="mt-2 flex gap-3">
                   <button type="button" onClick={() => beginEditing(memory)} className="inline-flex items-center gap-1 text-xs font-semibold text-sage hover:text-ink" aria-label={`Edit memory: ${memory.content}`}><Pencil className="size-3" />Edit</button>
                   <button type="button" onClick={() => beginRemoving(memory.id)} className="inline-flex items-center gap-1 text-xs font-semibold text-ink/55 hover:text-red-800" aria-label={`Remove memory: ${memory.content}`}><Trash2 className="size-3" />Remove</button>

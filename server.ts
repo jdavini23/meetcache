@@ -8,16 +8,19 @@ import { initServerSentry, positiveInteger, required, waitlistAlertFromEnv } fro
 import { logEvent } from './server/http.js';
 import { registerAccountRoutes } from './server/routes/account.js';
 import { registerChatRoutes } from './server/routes/chat.js';
+import { registerGuidesRoutes } from './server/routes/guides.js';
 import { registerHealthRoutes } from './server/routes/health.js';
+import { registerHouseholdRoutes } from './server/routes/household.js';
 import { registerMemoriesRoutes } from './server/routes/memories.js';
 import { registerWebhooksRoutes } from './server/routes/webhooks.js';
 import type { AppDependencies } from './server/types.js';
 
 // Public surface used by the Vercel function (api/index.ts) and the tests.
 export { initServerSentry, waitlistAlertFromEnv } from './server/config.js';
-export { waitlistAlertEmail, waitlistInviteEmail } from './server/email.js';
-export { isTransientGeminiError } from './server/errors.js';
+export { partnerInviteEmail, waitlistAlertEmail, waitlistInviteEmail } from './server/email.js';
+export { FirstResponseTimeoutError, isTransientGeminiError } from './server/errors.js';
 export { parseMemorySuggestions } from './server/memory.js';
+export { parseGuideInput } from './server/routes/guides.js';
 export { isContextSummaryRequest, isSimpleGreeting, isStalePendingRequest, isUrgentSafetyConcern, parseCoachingResponse } from './server/coaching.js';
 export { readConversationSummary, summaryPrompt } from './server/summary.js';
 export type { WaitlistAlertConfig } from './server/types.js';
@@ -35,6 +38,7 @@ export function createApp({
   // Keep below the Vercel function limit (60s) so a slow reply fails cleanly
   // and is marked failed instead of being killed mid-request.
   generationTimeoutSeconds = 45,
+  firstResponseTimeoutSeconds = 15,
   waitlistAlert = {},
 }: AppDependencies) {
   const context = {
@@ -48,6 +52,7 @@ export function createApp({
     dailyLimitMax,
     staleRequestSeconds,
     generationTimeoutSeconds,
+    firstResponseTimeoutSeconds,
     waitlistAlert,
   };
   const app = express();
@@ -57,12 +62,16 @@ export function createApp({
     response.setHeader('X-Request-ID', requestId);
     next();
   });
+  // A care guide can carry up to 60 reworded items, so it gets a larger body limit.
+  app.use('/api/guides', express.json({ limit: '256kb' }));
   app.use(express.json({ limit: '20kb' }));
 
   registerHealthRoutes(app, context);
   registerWebhooksRoutes(app, context);
   registerMemoriesRoutes(app, context);
   registerAccountRoutes(app, context);
+  registerHouseholdRoutes(app, context);
+  registerGuidesRoutes(app, context);
   registerChatRoutes(app, context);
 
   return app;
@@ -81,6 +90,7 @@ function startServer() {
   const dailyLimitMax = positiveInteger(process.env.CHAT_DAILY_LIMIT_MAX, 100);
   const staleRequestSeconds = positiveInteger(process.env.CHAT_REQUEST_STALE_SECONDS, 90);
   const generationTimeoutSeconds = positiveInteger(process.env.CHAT_GENERATION_TIMEOUT_SECONDS, 45);
+  const firstResponseTimeoutSeconds = positiveInteger(process.env.CHAT_FIRST_RESPONSE_TIMEOUT_SECONDS, 15);
   initServerSentry();
   const supabase = createClient(supabaseUrl, serviceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const gemini = new GoogleGenAI({ apiKey: geminiApiKey });
@@ -94,6 +104,7 @@ function startServer() {
     dailyLimitMax,
     staleRequestSeconds,
     generationTimeoutSeconds,
+    firstResponseTimeoutSeconds,
     waitlistAlert: waitlistAlertFromEnv(),
   });
   const port = Number(process.env.PORT ?? 3000);

@@ -10,6 +10,10 @@ export function pageMetaFor(pathname: string): PageMeta {
   if (pathname === '/app' || pathname.startsWith('/app/')) {
     return { canonical: `${SITE_ORIGIN}/app`, title: 'Cache', noindex: true };
   }
+  // Care guide links carry their token in the path; never index or canonicalize them.
+  if (pathname.startsWith('/g/')) {
+    return { canonical: `${SITE_ORIGIN}/`, title: 'Care guide | Cache', noindex: true };
+  }
   if (pathname === '/privacy') {
     return { canonical: `${SITE_ORIGIN}/privacy`, title: 'Privacy | Cache', noindex: false };
   }

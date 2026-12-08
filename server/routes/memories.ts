@@ -1,5 +1,6 @@
 import type express from 'express';
 import * as Sentry from '@sentry/node';
+import { findHouseholdId, serializeSharedMemory } from '../household.js';
 import { getAuthenticatedUser, logEvent, sendError, uuidPattern } from '../http.js';
 import { memoryLimit, parseMemorySuggestions, unsafeMemoryPattern } from '../memory.js';
 import { memoryTypes, type AppContext, type GeneratedMemorySuggestion } from '../types.js';
@@ -10,12 +11,15 @@ export function registerMemoriesRoutes(app: express.Express, { supabase, gemini,
     if (!authenticated) return;
 
     try {
+      const userId = authenticated.user.id;
+      const householdId = await findHouseholdId(supabase, userId);
+      if (!householdId) return response.status(200).json({ memories: [], limit: memoryLimit });
       const { data, error } = await supabase.from('child_memories')
-        .select('id, child_profile_id, memory_type, content, parent_action, created_at, updated_at')
-        .eq('user_id', authenticated.user.id)
+        .select('id, child_profile_id, user_id, memory_type, content, parent_action, created_at, updated_at, child_profiles!inner(household_id)')
+        .eq('child_profiles.household_id', householdId)
         .order('updated_at', { ascending: false });
       if (error) throw error;
-      return response.status(200).json({ memories: data ?? [], limit: memoryLimit });
+      return response.status(200).json({ memories: (data ?? []).map((memory: Parameters<typeof serializeSharedMemory>[0]) => serializeSharedMemory(memory, userId)), limit: memoryLimit });
     } catch (error) {
       Sentry.captureException(error, { tags: { event: 'memories_load_failed' } });
       logEvent('memories_load_failed', response.locals.requestId);
@@ -42,7 +46,7 @@ export function registerMemoriesRoutes(app: express.Express, { supabase, gemini,
         if (error.message?.includes('not found')) return sendError(response, 404, 'Memory not found.');
         throw error;
       }
-      return response.status(200).json({ memory: data });
+      return response.status(200).json({ memory: serializeSharedMemory(data, authenticated.user.id) });
     } catch (error) {
       Sentry.captureException(error, { tags: { event: 'memory_update_failed' } });
       logEvent('memory_update_failed', response.locals.requestId);

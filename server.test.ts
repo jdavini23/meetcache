@@ -14,6 +14,7 @@ import {
   initServerSentry,
   isContextSummaryRequest,
   parseCoachingResponse,
+  FirstResponseTimeoutError,
   isTransientGeminiError,
   readConversationSummary,
   parseMemorySuggestions,
@@ -22,7 +23,9 @@ import {
   isUrgentSafetyConcern,
   waitlistAlertFromEnv,
   waitlistInviteEmail,
+  partnerInviteEmail,
 } from './server';
+import { hashInviteToken } from './server/household';
 
 const dependencies = (getUser = vi.fn()) => ({
   supabase: { auth: { getUser } },
@@ -39,11 +42,14 @@ function mockQuery(result: QueryResult) {
   const query: Record<string, ReturnType<typeof vi.fn>> & PromiseLike<QueryResult> = {
     insert: vi.fn(),
     update: vi.fn(),
+    delete: vi.fn(),
     select: vi.fn(),
     eq: vi.fn(),
     neq: vi.fn(),
+    in: vi.fn(),
     lt: vi.fn(),
     gt: vi.fn(),
+    is: vi.fn(),
     upsert: vi.fn(),
     order: vi.fn(),
     limit: vi.fn(),
@@ -52,7 +58,7 @@ function mockQuery(result: QueryResult) {
     then: (onfulfilled, onrejected) => Promise.resolve(result).then(onfulfilled, onrejected),
   } as never;
 
-  for (const method of ['insert', 'update', 'select', 'eq', 'neq', 'lt', 'gt', 'upsert', 'order', 'limit']) {
+  for (const method of ['insert', 'update', 'delete', 'select', 'eq', 'neq', 'in', 'lt', 'gt', 'is', 'upsert', 'order', 'limit']) {
     query[method].mockReturnValue(query);
   }
 
@@ -70,6 +76,8 @@ const profile = {
   challenges: 'Transitions.',
   parent_notes: null,
 };
+
+const householdMembership = { household_id: 'household-1' };
 
 const conversation = {
   id: 'conversation-1',
@@ -123,7 +131,9 @@ function authenticatedDependencies(
           error: null,
         }),
       },
-      from: vi.fn(() => {
+      from: vi.fn((table: string) => {
+        // Every parent in these tests belongs to one household.
+        if (table === 'household_members') return mockQuery({ data: householdMembership, error: null });
         const query = queries.shift();
         if (!query) throw new Error('Unexpected database query');
         return query;
@@ -319,7 +329,7 @@ describe('POST /api/chat', () => {
     expect(response.status).toBe(429);
     expect(response.headers['retry-after']).toBe('60');
     expect(response.body.error).toBe('Cache needs a short break.');
-    expect(dependencies.supabase.from).toHaveBeenCalledTimes(3);
+    expect(dependencies.supabase.from).toHaveBeenCalledTimes(4);
     expect(dependencies.gemini.models.generateContent).not.toHaveBeenCalled();
   });
 
@@ -348,7 +358,9 @@ describe('POST /api/chat', () => {
 
     expect(response.status).toBe(200);
     expect(memoryQuery.eq).toHaveBeenCalledWith('child_profile_id', profile.id);
-    expect(memoryQuery.eq).toHaveBeenCalledWith('user_id', 'user-1');
+    // Memories are shared by the household, so either parent's saved memories are eligible.
+    expect(memoryQuery.eq).toHaveBeenCalledWith('child_profile_id', 'profile-1');
+    expect(memoryQuery.eq).not.toHaveBeenCalledWith('user_id', 'user-1');
     expect(memoryQuery.order).toHaveBeenCalledWith('created_at', { ascending: false });
     expect(memoryQuery.limit).toHaveBeenCalledWith(12);
     expect(dependencies.gemini.models.generateContent).toHaveBeenCalledWith(expect.objectContaining({
@@ -472,7 +484,7 @@ describe('POST /api/chat', () => {
     expect(response.status).toBe(429);
     expect(response.headers['retry-after']).toBe('3600');
     expect(response.body.error).toBe('You’ve reached today’s message limit. Cache will be ready again tomorrow.');
-    expect(dependencies.supabase.from).toHaveBeenCalledTimes(3);
+    expect(dependencies.supabase.from).toHaveBeenCalledTimes(4);
     expect(dependencies.gemini.models.generateContent).not.toHaveBeenCalled();
   });
 
@@ -571,6 +583,84 @@ describe('POST /api/chat', () => {
   });
 });
 
+describe('POST /api/chat/cancel', () => {
+  const clientRequestId = parentMessage.client_request_id;
+
+  it('rejects invalid request IDs before authentication', async () => {
+    const getUser = vi.fn();
+    const app = createApp(dependencies(getUser) as never);
+
+    const response = await request(app).post('/api/chat/cancel').set('Authorization', 'Bearer token').send({ clientRequestId: 'nope' });
+
+    expect(response.status).toBe(400);
+    expect(getUser).not.toHaveBeenCalled();
+  });
+
+  it('deletes the parent’s own unfinished message', async () => {
+    const deleteQuery = mockQuery({ data: [{ id: parentMessage.id }], error: null });
+    const app = createApp(authenticatedDependencies([deleteQuery]) as never);
+
+    const response = await request(app).post('/api/chat/cancel').set('Authorization', 'Bearer token').send({ clientRequestId });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ status: 'cancelled' });
+    expect(deleteQuery.delete).toHaveBeenCalled();
+    expect(deleteQuery.eq).toHaveBeenCalledWith('user_id', 'user-1');
+    expect(deleteQuery.eq).toHaveBeenCalledWith('role', 'parent');
+    expect(deleteQuery.eq).toHaveBeenCalledWith('client_request_id', clientRequestId);
+    expect(deleteQuery.in).toHaveBeenCalledWith('response_status', ['pending', 'failed']);
+  });
+
+  it('returns the saved reply when Cache had already finished', async () => {
+    const app = createApp(authenticatedDependencies([
+      mockQuery({ data: [], error: null }),
+      mockQuery({ data: { conversation_id: conversation.id }, error: null }),
+      mockQuery({ data: parentMessage, error: null }),
+      mockQuery({ data: assistantMessage, error: null }),
+      mockQuery({ data: [], error: null }),
+    ]) as never);
+
+    const response = await request(app).post('/api/chat/cancel').set('Authorization', 'Bearer token').send({ clientRequestId });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ status: 'completed', parentMessage, message: { ...assistantMessage, used_memories: [] } });
+  });
+
+  it('reports nothing to keep when the message was never saved', async () => {
+    const app = createApp(authenticatedDependencies([
+      mockQuery({ data: [], error: null }),
+      mockQuery({ data: null, error: null }),
+    ]) as never);
+
+    const response = await request(app).post('/api/chat/cancel').set('Authorization', 'Bearer token').send({ clientRequestId });
+
+    expect(response.body).toEqual({ status: 'cancelled' });
+  });
+
+  it('discards a reply that finishes after its message was stopped, without reporting an error', async () => {
+    const dependencies = authenticatedDependencies([
+      mockQuery({ data: profile, error: null }),
+      mockQuery({ data: conversation, error: null }),
+      mockQuery({ data: null, error: null }),
+      mockQuery({ data: parentMessage, error: null }),
+      mockQuery({ data: [], error: null }),
+      mockQuery({ data: [], error: null }),
+    ]);
+    dependencies.supabase.rpc.mockImplementation((name: string) => Promise.resolve(name === 'persist_assistant_message_with_memory_uses'
+      ? { data: null, error: new Error('Conversation or parent message not found') }
+      : { data: true, error: null }));
+    const captureException = vi.mocked(Sentry.captureException);
+    captureException.mockClear();
+    const app = createApp(dependencies as never);
+
+    const response = await request(app).post('/api/chat').set('Authorization', 'Bearer token')
+      .send({ message: parentMessage.content, clientRequestId });
+
+    expect(response.status).toBe(409);
+    expect(captureException).not.toHaveBeenCalled();
+  });
+});
+
 describe('POST /api/chat model safety classification', () => {
   it.each([
     ['emergency', 'I’m sorry you’re dealing with this. This could be an emergency, and I can’t assess it from here. Please call your local emergency number or go to the nearest emergency department now. If you can, stay with your child until help arrives.'],
@@ -643,6 +733,7 @@ describe('Gemini overload retries', () => {
     expect(isTransientGeminiError(Object.assign(new Error('bad request'), { status: 400 }))).toBe(false);
     expect(isTransientGeminiError(Object.assign(new Error('This operation was aborted'), { name: 'AbortError' }))).toBe(false);
     expect(isTransientGeminiError(new Error('Gemini returned an invalid structured response.'))).toBe(false);
+    expect(isTransientGeminiError(new FirstResponseTimeoutError(15))).toBe(true);
   });
 
   it('retries the primary model after an overload and saves the reply', async () => {
@@ -727,6 +818,80 @@ describe('Gemini overload retries', () => {
     expect(generateContentStream).toHaveBeenCalledTimes(2);
     expect(response.text).toContain('event: done');
     expect(response.text).not.toContain('event: error');
+  });
+
+  it('abandons a stream that sends nothing in time and moves to the fallback model', async () => {
+    const dependencies = retryDependencies();
+    const hung = (input: { config: { abortSignal: AbortSignal } }) => new Promise((_resolve, reject) => {
+      input.config.abortSignal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+    });
+    const generateContentStream = vi.fn()
+      .mockImplementationOnce(hung)
+      .mockImplementationOnce(() => Promise.resolve((async function* () { yield reply; })()));
+    const app = createApp({
+      ...dependencies,
+      gemini: { models: { generateContentStream } },
+      geminiFallbackModel: 'fallback-model',
+      generationRetryDelaysMs: [0, 0],
+      firstResponseTimeoutSeconds: 0.05,
+    } as never);
+
+    const response = await request(app).post('/api/chat')
+      .set('Authorization', 'Bearer token')
+      .set('Accept', 'text/event-stream')
+      .send({ message: parentMessage.content, clientRequestId: parentMessage.client_request_id });
+
+    expect(generateContentStream.mock.calls.map(([input]: [{ model: string }]) => input.model)).toEqual(['test-model', 'fallback-model']);
+    expect(generateContentStream.mock.calls[0][0].config.abortSignal.aborted).toBe(true);
+    expect(response.text).toContain('event: done');
+  });
+
+  it('retries the primary model after a hung stream when no fallback is set', async () => {
+    const dependencies = retryDependencies();
+    const generateContentStream = vi.fn()
+      .mockImplementationOnce(() => Promise.resolve((async function* () {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        yield reply;
+      })()))
+      .mockImplementationOnce(() => Promise.resolve((async function* () { yield reply; })()));
+    const app = createApp({
+      ...dependencies,
+      gemini: { models: { generateContentStream } },
+      generationRetryDelaysMs: [0, 0],
+      firstResponseTimeoutSeconds: 0.05,
+    } as never);
+
+    const response = await request(app).post('/api/chat')
+      .set('Authorization', 'Bearer token')
+      .set('Accept', 'text/event-stream')
+      .send({ message: parentMessage.content, clientRequestId: parentMessage.client_request_id });
+
+    expect(generateContentStream.mock.calls.map(([input]: [{ model: string }]) => input.model)).toEqual(['test-model', 'test-model']);
+    expect(response.text).toContain('event: done');
+  });
+
+  it('does not cut off a stream that is slow after its first chunk', async () => {
+    const dependencies = retryDependencies();
+    const [opening, rest] = [reply.text.slice(0, 20), reply.text.slice(20)];
+    const generateContentStream = vi.fn(() => Promise.resolve((async function* () {
+      yield { text: opening };
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      yield { text: rest };
+    })()));
+    const app = createApp({
+      ...dependencies,
+      gemini: { models: { generateContentStream } },
+      generationRetryDelaysMs: [0, 0],
+      firstResponseTimeoutSeconds: 0.05,
+    } as never);
+
+    const response = await request(app).post('/api/chat')
+      .set('Authorization', 'Bearer token')
+      .set('Accept', 'text/event-stream')
+      .send({ message: parentMessage.content, clientRequestId: parentMessage.client_request_id });
+
+    expect(generateContentStream).toHaveBeenCalledTimes(1);
+    expect(response.text).toContain('event: done');
   });
 });
 
@@ -835,7 +1000,7 @@ describe('long conversation context', () => {
     const response = await send(createApp(dependencies as never));
 
     expect(response.status).toBe(200);
-    expect(dependencies.supabase.from).toHaveBeenCalledTimes(8);
+    expect(dependencies.supabase.from).toHaveBeenCalledTimes(9);
     expect(dependencies.gemini.models.generateContent).toHaveBeenCalledTimes(1);
   });
 
@@ -1069,15 +1234,26 @@ describe('launch-readiness endpoints', () => {
 
   it('exports only the authenticated parent data', async () => {
     const getUser = vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } }, error: null });
+    const sharedMemories = [
+      { id: 'memory-1', content: 'Mine.', user_id: 'user-1', child_profiles: { household_id: 'household-1' } },
+      { id: 'memory-2', content: 'My partner’s.', user_id: 'user-2', child_profiles: { household_id: 'household-1' } },
+    ];
+    const memoriesQuery = mockQuery({ data: sharedMemories, error: null });
     const from = vi.fn()
+      .mockReturnValueOnce(mockQuery({ data: householdMembership, error: null }))
       .mockReturnValueOnce(mockQuery({ data: profile, error: null }))
       .mockReturnValueOnce(mockQuery({ data: [conversation], error: null }))
       .mockReturnValueOnce(mockQuery({ data: [parentMessage, assistantMessage], error: null }))
+      .mockReturnValueOnce(memoriesQuery)
       .mockReturnValueOnce(mockQuery({ data: [], error: null }))
       .mockReturnValueOnce(mockQuery({ data: [], error: null }))
       .mockReturnValueOnce(mockQuery({ data: [], error: null }))
-      .mockReturnValueOnce(mockQuery({ data: [], error: null }))
-      .mockReturnValueOnce(mockQuery({ data: [{ conversation_id: conversation.id, summary: 'Earlier context.' }], error: null }));
+      .mockReturnValueOnce(mockQuery({ data: [{ conversation_id: conversation.id, summary: 'Earlier context.' }], error: null }))
+      .mockReturnValueOnce(mockQuery({ data: [{
+        id: 'guide-1', user_id: 'user-2', recipient_label: 'Grandma Jo', sender_name: null, expires_at: null, revoked_at: null,
+        basics: { allergies: 'Peanuts' }, open_count: 2, last_opened_at: null, created_at: '', updated_at: '',
+        care_guide_items: [{ memory_id: null, profile_field: 'routines', section: 'routine', display_text: 'Bath at 7.', position: 0 }],
+      }], error: null }));
     const app = createApp({ supabase: { auth: { getUser }, from }, gemini: {}, geminiModel: 'test-model' } as never);
 
     const response = await request(app).get('/api/account/export').set('Authorization', 'Bearer token');
@@ -1089,12 +1265,20 @@ describe('launch-readiness endpoints', () => {
       profile,
       conversations: [conversation],
       messages: [parentMessage, assistantMessage],
-      memories: [],
+      // The family's shared memories, without the partner's account ID.
+      memories: [
+        { id: 'memory-1', content: 'Mine.', added_by_me: true },
+        { id: 'memory-2', content: 'My partner’s.', added_by_me: false },
+      ],
       memorySuggestions: [],
       memoryUses: [],
       productEvents: [],
       conversationSummaries: [{ conversation_id: conversation.id, summary: 'Earlier context.' }],
+      careGuides: [expect.objectContaining({ recipient_label: 'Grandma Jo', basics: { allergies: 'Peanuts' }, created_by_me: false, items: [{ memory_id: null, profile_field: 'routines', section: 'routine', display_text: 'Bath at 7.' }] })],
     }));
+    expect(JSON.stringify(response.body.careGuides)).not.toMatch(/token|user_id/);
+    expect(from).toHaveBeenCalledWith('care_guides');
+    expect(memoriesQuery.eq).toHaveBeenCalledWith('child_profiles.household_id', 'household-1');
     expect(from).toHaveBeenCalledWith('conversation_summaries');
     expect(from).toHaveBeenCalledWith('child_profiles');
     expect(from).toHaveBeenCalledWith('conversations');
@@ -1414,18 +1598,33 @@ describe('memory management endpoints', () => {
   };
   const authenticated = vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } }, error: null });
 
-  it('lists only the authenticated parent memories', async () => {
-    const memoryQuery = mockQuery({ data: [memory], error: null });
+  it('lists the household memories and marks which ones this parent added', async () => {
+    const partnerMemory = { ...memory, id: '8d0f6a0e-6a52-4f0f-9a43-6c1f0b7b2f10', content: 'Singing helps at bedtime.' };
+    const memoryQuery = mockQuery({ data: [
+      { ...memory, user_id: 'user-1', child_profiles: { household_id: 'household-1' } },
+      { ...partnerMemory, user_id: 'user-2', child_profiles: { household_id: 'household-1' } },
+    ], error: null });
+    const from = vi.fn((table: string) => table === 'household_members' ? mockQuery({ data: householdMembership, error: null }) : memoryQuery);
     const app = createApp({
-      supabase: { auth: { getUser: authenticated }, from: vi.fn(() => memoryQuery) },
+      supabase: { auth: { getUser: authenticated }, from },
       gemini: {}, geminiModel: 'test-model',
     } as never);
 
     const response = await request(app).get('/api/memories').set('Authorization', 'Bearer token');
 
     expect(response.status).toBe(200);
-    expect(response.body).toEqual({ memories: [memory], limit: 12 });
-    expect(memoryQuery.eq).toHaveBeenCalledWith('user_id', 'user-1');
+    expect(response.body).toEqual({ memories: [{ ...memory, added_by_me: true }, { ...partnerMemory, added_by_me: false }], limit: 12 });
+    expect(memoryQuery.eq).toHaveBeenCalledWith('child_profiles.household_id', 'household-1');
+  });
+
+  it('returns no memories before the parent has a family', async () => {
+    const from = vi.fn(() => mockQuery({ data: null, error: null }));
+    const app = createApp({ supabase: { auth: { getUser: authenticated }, from }, gemini: {}, geminiModel: 'test-model' } as never);
+
+    const response = await request(app).get('/api/memories').set('Authorization', 'Bearer token');
+
+    expect(response.body).toEqual({ memories: [], limit: 12 });
+    expect(from).toHaveBeenCalledTimes(1);
   });
 
   it('updates and deletes an owned memory through trusted database functions', async () => {
@@ -1487,5 +1686,441 @@ describe('memory management endpoints', () => {
 
     expect(response.status).toBe(204);
     expect(eventQuery.insert).toHaveBeenCalledWith({ user_id: 'user-1', event_name: payload.eventName, subject_id: payload.subjectId, client_event_id: payload.clientEventId });
+  });
+});
+
+describe('shared family', () => {
+  const partnerId = '5b1c7d4e-2f3a-4b5c-8d6e-7f8091a2b3c4';
+  const parent = vi.fn().mockResolvedValue({ data: { user: { id: 'user-1', email: 'joe@example.com' } }, error: null });
+
+  function householdApp({ rpc = vi.fn(), from = vi.fn(), fetchImpl = vi.fn(), getUserById = vi.fn() } = {}) {
+    const app = createApp({
+      supabase: { auth: { getUser: parent, admin: { getUserById } }, rpc, from },
+      gemini: {},
+      geminiModel: 'test-model',
+      waitlistAlert: { resendApiKey: 'resend-key', appUrl: 'https://cache.test', fetchImpl },
+    } as never);
+    return { app, rpc, from, fetchImpl, getUserById };
+  }
+
+  it('creates a partner invite, stores only the token hash, and emails the link', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: { id: 'invite-1', email: 'sam@example.com', expires_at: '2026-12-14T00:00:00.000Z' }, error: null });
+    const from = vi.fn((table: string) => table === 'household_members'
+      ? mockQuery({ data: householdMembership, error: null })
+      : mockQuery({ data: { nickname: 'Milo' }, error: null }));
+    const fetchImpl = vi.fn().mockResolvedValue({ ok: true, status: 200 });
+    const { app } = householdApp({ rpc, from, fetchImpl });
+
+    const response = await request(app).post('/api/household/invites').set('Authorization', 'Bearer token').send({ email: ' Sam@Example.com ' });
+
+    expect(response.status).toBe(201);
+    expect(response.body.emailSent).toBe(true);
+    expect(response.body.invite).toEqual({ email: 'sam@example.com', expires_at: '2026-12-14T00:00:00.000Z' });
+    const inviteUrl = new URL(response.body.inviteUrl);
+    expect(inviteUrl.origin + inviteUrl.pathname).toBe('https://cache.test/app');
+    expect(inviteUrl.searchParams.get('email')).toBe('sam@example.com');
+    const token = inviteUrl.searchParams.get('invite') ?? '';
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(rpc).toHaveBeenCalledWith('create_household_invite', { p_user_id: 'user-1', p_email: 'sam@example.com', p_token_hash: hashInviteToken(token) });
+    expect(JSON.stringify(rpc.mock.calls)).not.toContain(token);
+    const [, init] = fetchImpl.mock.calls[0];
+    const body = JSON.parse(init.body);
+    expect(body.to).toEqual(['sam@example.com']);
+    expect(body.subject).toBe('joe@example.com invited you to Cache');
+    expect(body.text).toContain(response.body.inviteUrl);
+    expect(body.html).toContain('Milo');
+    expect(init.headers['Idempotency-Key']).toBe('partner-invite-invite-1');
+  });
+
+  it('still returns the invite link when the email cannot be sent', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: { id: 'invite-1', email: 'sam@example.com', expires_at: 'later' }, error: null });
+    const from = vi.fn(() => mockQuery({ data: householdMembership, error: null }));
+    const { app } = householdApp({ rpc, from, fetchImpl: vi.fn().mockResolvedValue({ ok: false, status: 500 }) });
+
+    const response = await request(app).post('/api/household/invites').set('Authorization', 'Bearer token').send({ email: 'sam@example.com' });
+
+    expect(response.status).toBe(201);
+    expect(response.body.emailSent).toBe(false);
+    expect(response.body.inviteUrl).toContain('invite=');
+  });
+
+  it('rejects inviting yourself or an invalid address before touching the database', async () => {
+    const { app, rpc } = householdApp();
+
+    const own = await request(app).post('/api/household/invites').set('Authorization', 'Bearer token').send({ email: 'JOE@example.com' });
+    const invalid = await request(app).post('/api/household/invites').set('Authorization', 'Bearer token').send({ email: 'not-an-email' });
+
+    expect(own.status).toBe(400);
+    expect(invalid.status).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['household_not_found', 409],
+    ['household_full', 409],
+    ['invite_limit_reached', 429],
+  ])('maps %s from the invite function to %i', async (code, status) => {
+    const { app, fetchImpl } = householdApp({ rpc: vi.fn().mockResolvedValue({ data: null, error: { message: code } }) });
+
+    const response = await request(app).post('/api/household/invites').set('Authorization', 'Bearer token').send({ email: 'sam@example.com' });
+
+    expect(response.status).toBe(status);
+    expect(response.body.code).toBe(code);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('accepts an invite with the signed-in email and the token hash', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: { household_id: 'household-1', status: 'joined' }, error: null });
+    const { app } = householdApp({ rpc });
+    const token = 'a'.repeat(43);
+
+    const response = await request(app).post('/api/household/accept').set('Authorization', 'Bearer token').send({ token, replaceOwnFamily: true });
+
+    expect(response.status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith('accept_household_invite', {
+      p_user_id: 'user-1',
+      p_email: 'joe@example.com',
+      p_token_hash: hashInviteToken(token),
+      p_replace_own_family: true,
+    });
+  });
+
+  it.each([
+    ['invite_not_found', 404],
+    ['invite_expired', 410],
+    ['invite_email_mismatch', 403],
+    ['has_own_family', 409],
+    ['already_in_family', 409],
+  ])('explains %s when accepting fails', async (code, status) => {
+    const { app } = householdApp({ rpc: vi.fn().mockResolvedValue({ data: null, error: { message: code } }) });
+
+    const response = await request(app).post('/api/household/accept').set('Authorization', 'Bearer token').send({ token: 'b'.repeat(43) });
+
+    expect(response.status).toBe(status);
+    expect(response.body.code).toBe(code);
+  });
+
+  it('rejects a malformed invite token without calling the database', async () => {
+    const { app, rpc } = householdApp();
+
+    const response = await request(app).post('/api/household/accept').set('Authorization', 'Bearer token').send({ token: 'short' });
+
+    expect(response.status).toBe(404);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('lists the family with the partner email and any open invite', async () => {
+    const membersQuery = mockQuery({ data: [
+      { user_id: 'user-1', role: 'owner', created_at: '2026-12-01T00:00:00.000Z' },
+      { user_id: partnerId, role: 'partner', created_at: '2026-12-02T00:00:00.000Z' },
+    ], error: null });
+    const from = vi.fn()
+      .mockReturnValueOnce(mockQuery({ data: householdMembership, error: null }))
+      .mockReturnValueOnce(membersQuery)
+      .mockReturnValueOnce(mockQuery({ data: null, error: null }));
+    const getUserById = vi.fn().mockResolvedValue({ data: { user: { email: 'sam@example.com' } }, error: null });
+    const { app } = householdApp({ from, getUserById });
+
+    const response = await request(app).get('/api/household').set('Authorization', 'Bearer token');
+
+    expect(response.status).toBe(200);
+    expect(response.body.household).toEqual({
+      members: [
+        { id: 'user-1', role: 'owner', is_me: true, email: 'joe@example.com', joined_at: '2026-12-01T00:00:00.000Z' },
+        { id: partnerId, role: 'partner', is_me: false, email: 'sam@example.com', joined_at: '2026-12-02T00:00:00.000Z' },
+      ],
+      invite: null,
+    });
+    expect(membersQuery.eq).toHaveBeenCalledWith('household_id', 'household-1');
+    expect(getUserById).toHaveBeenCalledWith(partnerId);
+  });
+
+  it('returns no family before onboarding', async () => {
+    const { app } = householdApp({ from: vi.fn(() => mockQuery({ data: null, error: null })) });
+
+    const response = await request(app).get('/api/household').set('Authorization', 'Bearer token');
+
+    expect(response.body).toEqual({ household: null });
+  });
+
+  it('cancels only the open invite for the parent household', async () => {
+    const invitesQuery = mockQuery({ data: null, error: null });
+    const from = vi.fn((table: string) => table === 'household_members' ? mockQuery({ data: householdMembership, error: null }) : invitesQuery);
+    const { app } = householdApp({ from });
+
+    const response = await request(app).delete('/api/household/invites').set('Authorization', 'Bearer token');
+
+    expect(response.status).toBe(204);
+    expect(invitesQuery.eq).toHaveBeenCalledWith('household_id', 'household-1');
+    expect(invitesQuery.is).toHaveBeenCalledWith('accepted_at', null);
+  });
+
+  it('removes a partner through the trusted database function', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: null, error: null });
+    const { app } = householdApp({ rpc });
+
+    const removed = await request(app).delete(`/api/household/members/${partnerId}`).set('Authorization', 'Bearer token');
+
+    expect(removed.status).toBe(204);
+    expect(rpc).toHaveBeenCalledWith('remove_household_member', { p_user_id: 'user-1', p_member_id: partnerId });
+  });
+
+  it('reports a member outside the family as not found', async () => {
+    const { app } = householdApp({ rpc: vi.fn().mockResolvedValue({ data: null, error: { message: 'member_not_found' } }) });
+
+    const response = await request(app).delete(`/api/household/members/${partnerId}`).set('Authorization', 'Bearer token');
+
+    expect(response.status).toBe(404);
+  });
+
+  it('escapes the inviter and child names in the invite email', () => {
+    const message = partnerInviteEmail({ inviteUrl: 'https://cache.test/app?invite=x', inviterEmail: '<b>@x.com', childNickname: 'Mi&lo' });
+
+    expect(message.html).toContain('&lt;b&gt;@x.com');
+    expect(message.html).toContain('Mi&amp;lo');
+    expect(message.text).toContain('https://cache.test/app?invite=x');
+  });
+});
+
+describe('care guides', () => {
+  const guideId = '7c1d2e3f-4a5b-4c6d-8e7f-8091a2b3c4d5';
+  const memoryId = '2fe77944-ee05-4dd1-a589-92699b6e2278';
+  const parent = vi.fn().mockResolvedValue({ data: { user: { id: 'user-1', email: 'joe@example.com' } }, error: null });
+  const guideRow = {
+    id: guideId,
+    user_id: 'user-1',
+    recipient_label: 'Grandma Jo',
+    sender_name: 'Joe',
+    expires_at: null,
+    revoked_at: null,
+    basics: { allergies: 'Peanuts' },
+    open_count: 0,
+    last_opened_at: null,
+    created_at: '2026-12-07T00:00:00.000Z',
+    updated_at: '2026-12-07T00:00:00.000Z',
+    care_guide_items: [
+      { memory_id: memoryId, profile_field: null, section: 'helps', display_text: 'Offer two pajama choices.', position: 1 },
+      { memory_id: null, profile_field: 'routines', section: 'routine', display_text: 'Bath at 7.', position: 0 },
+    ],
+  };
+
+  function guidesApp({ rpc = vi.fn(), from = vi.fn((table: string) => table === 'household_members'
+    ? mockQuery({ data: householdMembership, error: null })
+    : mockQuery({ data: guideRow, error: null })) } = {}) {
+    const app = createApp({
+      supabase: { auth: { getUser: parent }, rpc, from },
+      gemini: {},
+      geminiModel: 'test-model',
+      waitlistAlert: { appUrl: 'https://cache.test/' },
+    } as never);
+    return { app, rpc, from };
+  }
+
+  const validBody = {
+    recipientLabel: ' Grandma Jo ',
+    senderName: 'Joe',
+    duration: 'day',
+    basics: { allergies: ' Peanuts ', doctor: '  ' },
+    items: [{ profileField: 'routines', text: 'Bath at 7.' }, { memoryId, text: ' Offer two pajama choices. ' }],
+  };
+
+  it('creates a guide, stores only the token hash, and returns the link once', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: guideId, error: null });
+    const { app } = guidesApp({ rpc });
+
+    const response = await request(app).post('/api/guides').set('Authorization', 'Bearer token').send(validBody);
+
+    expect(response.status).toBe(201);
+    const token = response.body.guideUrl.match(/^https:\/\/cache\.test\/g\/([A-Za-z0-9_-]{43})$/)?.[1];
+    expect(token).toBeTruthy();
+    const [name, args] = rpc.mock.calls[0];
+    expect(name).toBe('create_care_guide');
+    expect(args).toMatchObject({
+      p_user_id: 'user-1',
+      p_token_hash: hashInviteToken(token),
+      p_recipient_label: 'Grandma Jo',
+      p_sender_name: 'Joe',
+      p_basics: { allergies: 'Peanuts' },
+      p_items: [{ profile_field: 'routines', display_text: 'Bath at 7.' }, { memory_id: memoryId, display_text: 'Offer two pajama choices.' }],
+    });
+    const hoursUntilExpiry = (new Date(args.p_expires_at).getTime() - Date.now()) / 3_600_000;
+    expect(hoursUntilExpiry).toBeGreaterThan(23.9);
+    expect(hoursUntilExpiry).toBeLessThanOrEqual(24);
+    expect(JSON.stringify(response.body.guide)).not.toContain('token_hash');
+    expect(response.body.guide.items.map((item: { section: string }) => item.section)).toEqual(['routine', 'helps']);
+    expect(response.body.guide.created_by_me).toBe(true);
+  });
+
+  it('accepts a guide larger than the default request limit', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: guideId, error: null });
+    const { app } = guidesApp({ rpc });
+    const items = Array.from({ length: 12 }, (_, index) => ({ memoryId: `2fe77944-ee05-4dd1-a589-92699b6e22${String(index).padStart(2, '0')}`, text: 'x'.repeat(2000) }));
+
+    const response = await request(app).post('/api/guides').set('Authorization', 'Bearer token').send({ ...validBody, items });
+
+    expect(response.status).toBe(201);
+    expect(rpc.mock.calls[0][1].p_items).toHaveLength(12);
+  });
+
+  it.each([
+    [{ ...validBody, recipientLabel: '  ' }],
+    [{ ...validBody, basics: { ssn: '123' } }],
+    [{ ...validBody, duration: 'forever' }],
+    [{ ...validBody, items: [{ memoryId: 'not-a-uuid', text: 'x' }] }],
+    [{ ...validBody, items: [{ profileField: 'email', text: 'x' }] }],
+    [{ ...validBody, items: [{ profileField: 'routines', memoryId, text: 'x' }] }],
+    [{ ...validBody, items: [{ profileField: 'routines', text: ' ' }] }],
+  ])('rejects an invalid guide before touching the database', async (body) => {
+    const { app, rpc } = guidesApp();
+
+    const response = await request(app).post('/api/guides').set('Authorization', 'Bearer token').send(body);
+
+    expect(response.status).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['memory_not_found', 400],
+    ['household_not_found', 409],
+    ['guide_limit_reached', 429],
+  ])('maps %s from the database', async (code, status) => {
+    const { app } = guidesApp({ rpc: vi.fn().mockResolvedValue({ data: null, error: { message: code } }) });
+
+    const response = await request(app).post('/api/guides').set('Authorization', 'Bearer token').send(validBody);
+
+    expect(response.status).toBe(status);
+    expect(response.body.code).toBe(code);
+  });
+
+  it('lists the family’s guides', async () => {
+    const guidesQuery = mockQuery({ data: [{ ...guideRow, user_id: 'user-2' }], error: null });
+    const from = vi.fn((table: string) => table === 'household_members' ? mockQuery({ data: householdMembership, error: null }) : guidesQuery);
+    const { app } = guidesApp({ from });
+
+    const response = await request(app).get('/api/guides').set('Authorization', 'Bearer token');
+
+    expect(response.status).toBe(200);
+    expect(guidesQuery.eq).toHaveBeenCalledWith('household_id', 'household-1');
+    expect(response.body.guides).toHaveLength(1);
+    expect(response.body.guides[0]).toMatchObject({ recipient_label: 'Grandma Jo', created_by_me: false });
+    expect(response.body.guides[0]).not.toHaveProperty('user_id');
+  });
+
+  it('edits a guide and can switch it to last until turned off', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: guideId, error: null });
+    const { app } = guidesApp({ rpc });
+
+    const response = await request(app).patch(`/api/guides/${guideId}`).set('Authorization', 'Bearer token').send({ recipientLabel: 'Grandma', duration: 'never' });
+
+    expect(response.status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith('update_care_guide', {
+      p_user_id: 'user-1',
+      p_guide_id: guideId,
+      p_recipient_label: 'Grandma',
+      p_sender_name: null,
+      p_basics: null,
+      p_items: null,
+      p_set_expiry: true,
+      p_expires_at: null,
+      p_revoke: false,
+    });
+  });
+
+  it('turns a guide off', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: guideId, error: null });
+    const { app } = guidesApp({ rpc });
+
+    const response = await request(app).patch(`/api/guides/${guideId}`).set('Authorization', 'Bearer token').send({ revoked: true });
+
+    expect(response.status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith('update_care_guide', expect.objectContaining({ p_guide_id: guideId, p_revoke: true, p_set_expiry: false }));
+  });
+
+  it('returns 404 for a guide outside the family', async () => {
+    const { app } = guidesApp({ rpc: vi.fn().mockResolvedValue({ data: null, error: { message: 'guide_not_found' } }) });
+
+    const response = await request(app).patch(`/api/guides/${guideId}`).set('Authorization', 'Bearer token').send({ recipientLabel: 'x' });
+
+    expect(response.status).toBe(404);
+  });
+
+  it('replaces a lost link with a new one', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: guideId, error: null });
+    const { app } = guidesApp({ rpc });
+
+    const response = await request(app).post(`/api/guides/${guideId}/link`).set('Authorization', 'Bearer token');
+
+    expect(response.status).toBe(201);
+    const token = response.body.guideUrl.match(/\/g\/([A-Za-z0-9_-]{43})$/)?.[1];
+    expect(rpc).toHaveBeenCalledWith('rotate_care_guide_link', { p_user_id: 'user-1', p_guide_id: guideId, p_token_hash: hashInviteToken(token) });
+    expect(response.body.guide.recipient_label).toBe('Grandma Jo');
+  });
+
+  it.each([
+    ['guide_not_found', 404],
+    ['guide_revoked', 409],
+    ['guide_expired', 409],
+  ])('does not make a new link when the database says %s', async (code, status) => {
+    const { app } = guidesApp({ rpc: vi.fn().mockResolvedValue({ data: null, error: { message: code } }) });
+
+    const response = await request(app).post(`/api/guides/${guideId}/link`).set('Authorization', 'Bearer token');
+
+    expect(response.status).toBe(status);
+    expect(response.body).not.toHaveProperty('guideUrl');
+  });
+
+  describe('GET /api/g/:token', () => {
+    const token = 'g'.repeat(43);
+    const shared = { recipient_label: 'Grandma Jo', nickname: 'Milo', basics: {}, items: [] };
+
+    it('renders the guide without a login and without caching', async () => {
+      const rpc = vi.fn((name: string, _args?: unknown) => Promise.resolve(name === 'open_care_guide' ? { data: shared, error: null } : { data: true, error: null }));
+      const { app } = guidesApp({ rpc });
+      parent.mockClear();
+
+      const response = await request(app).get(`/api/g/${token}`).set('X-Forwarded-For', '203.0.113.9, 10.0.0.1');
+
+      expect(response.status).toBe(200);
+      expect(response.body.guide).toEqual(shared);
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.headers['x-robots-tag']).toBe('noindex, nofollow');
+      expect(response.headers['referrer-policy']).toBe('no-referrer');
+      expect(rpc).toHaveBeenCalledWith('open_care_guide', { p_token_hash: hashInviteToken(token) });
+      const keys = rpc.mock.calls.filter(([name]) => name === 'consume_guide_rate_limit').map(([, args]) => (args as { p_key: string }).p_key);
+      expect(keys).toHaveLength(2);
+      expect(keys.some((key) => key.startsWith('token:'))).toBe(true);
+      expect(keys.some((key) => key.startsWith('ip:') && !key.includes('203.0.113.9'))).toBe(true);
+      expect(parent).not.toHaveBeenCalled();
+    });
+
+    it('says the guide is no longer shared when it is off, expired or unknown', async () => {
+      const rpc = vi.fn((name: string) => Promise.resolve(name === 'open_care_guide' ? { data: null, error: null } : { data: true, error: null }));
+      const { app } = guidesApp({ rpc });
+
+      const response = await request(app).get(`/api/g/${token}`);
+
+      expect(response.status).toBe(404);
+      expect(response.body).toMatchObject({ error: 'This guide is no longer shared.', code: 'guide_unavailable' });
+    });
+
+    it('rejects a malformed token without a lookup', async () => {
+      const { app, rpc } = guidesApp();
+
+      const response = await request(app).get('/api/g/short');
+
+      expect(response.status).toBe(404);
+      expect(rpc).not.toHaveBeenCalled();
+    });
+
+    it('rate-limits heavy use of one link', async () => {
+      const rpc = vi.fn((name: string, args: { p_key?: string }) => Promise.resolve({ data: !(name === 'consume_guide_rate_limit' && args.p_key?.startsWith('token:')), error: null }));
+      const { app } = guidesApp({ rpc: rpc as never });
+
+      const response = await request(app).get(`/api/g/${token}`);
+
+      expect(response.status).toBe(429);
+      expect(response.headers['retry-after']).toBe('3600');
+      expect(rpc).not.toHaveBeenCalledWith('open_care_guide', expect.anything());
+    });
   });
 });

@@ -5,14 +5,18 @@ import HowItWorks from './components/HowItWorks';
 import GeneralAIComparison from './components/GeneralAIComparison';
 import TrustSafety from './components/TrustSafety';
 import FounderNote from './components/FounderNote';
+import CareGuide from './components/CareGuide';
 import FinalCTA from './components/FinalCTA';
 import Footer from './components/Footer';
 import CacheApp from './components/CacheApp';
 import Privacy from './components/Privacy';
+import SharedGuide from './components/SharedGuide';
+import { guideTokenFromPath } from './lib/guides';
 
 export default function App() {
   if (window.location.pathname.startsWith('/app')) return <CacheApp />;
   if (window.location.pathname === '/privacy') return <Privacy />;
+  if (window.location.pathname.startsWith('/g/')) return <SharedGuide token={guideTokenFromPath(window.location.pathname)} />;
   const handleScrollToSignup = () => {
     const formElement = document.getElementById('hero-form-container');
     if (formElement) {
@@ -34,9 +38,10 @@ export default function App() {
       {/* Main Content Sections */}
       <main className="flex-1">
         <Hero />
+        <GeneralAIComparison />
         <ProductExample />
         <HowItWorks />
-        <GeneralAIComparison />
+        <CareGuide />
         <TrustSafety />
         <FounderNote />
         <FinalCTA />

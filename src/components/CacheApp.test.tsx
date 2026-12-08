@@ -66,6 +66,82 @@ describe('CacheApp', () => {
     window.history.replaceState(null, '', '/');
   });
 
+  it('keeps a partner invite through sign-in and strips it from the address bar', async () => {
+    window.localStorage.clear();
+    window.history.replaceState(null, '', `/app?email=sam%40example.com&invite=${'t'.repeat(43)}`);
+    render(<CacheApp />);
+
+    expect(await screen.findByText(/your partner invited you to share cache/i)).toBeInTheDocument();
+    expect(window.location.search).toBe('?email=sam%40example.com');
+    expect(window.localStorage.getItem('cache-partner-invite')).toBe('t'.repeat(43));
+    window.localStorage.clear();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('accepts a stored partner invite after sign-in and shows the shared family', async () => {
+    window.localStorage.setItem('cache-partner-invite', 'u'.repeat(43));
+    const fetchMock = vi.fn((url: string) => {
+      if (url === '/api/household/accept') return Promise.resolve(new Response(JSON.stringify({ result: { status: 'joined' } }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      if (url === '/api/household') return Promise.resolve(new Response(JSON.stringify({ household: { members: [
+        { id: 'user-1', role: 'partner', is_me: true, email: 'sam@example.com', joined_at: '2026-12-02T00:00:00.000Z' },
+        { id: 'user-2', role: 'owner', is_me: false, email: 'joe@example.com', joined_at: '2026-12-01T00:00:00.000Z' },
+      ], invite: null } }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      if (url === '/api/memories') return Promise.resolve(new Response(JSON.stringify({ memories: [
+        { id: 'memory-1', child_profile_id: 'profile-1', memory_type: 'helps', content: 'Singing helps at bedtime.', parent_action: 'accepted', added_by_me: false, created_at: '', updated_at: '' },
+      ], limit: 12 }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      return Promise.resolve(new Response(JSON.stringify({ suggestions: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    getSession.mockResolvedValue({ data: { session: { access_token: 'token', user: { id: 'user-1' } } } });
+    from.mockImplementation((table: string) => {
+      if (table === 'child_profiles') return queryResult(savedProfile);
+      if (table === 'conversations') return queryResult({ id: 'conversation-1', child_profile_id: 'profile-1', user_id: 'user-1' });
+      return queryResult([]);
+    });
+
+    render(<CacheApp />);
+
+    expect(await screen.findByText(/you joined your partner’s family/i)).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith('/api/household/accept', expect.objectContaining({ method: 'POST', body: JSON.stringify({ token: 'u'.repeat(43), replaceOwnFamily: false }) }));
+    expect(window.localStorage.getItem('cache-partner-invite')).toBeNull();
+    expect((await screen.findAllByText('joe@example.com')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Added by your partner')).length).toBeGreaterThan(0);
+  });
+
+  it('asks before replacing a parent’s own profile when they accept an invite', async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem('cache-partner-invite', 'v'.repeat(43));
+    const acceptBodies: string[] = [];
+    const fetchMock = vi.fn((url: string, options?: RequestInit) => {
+      if (url === '/api/household/accept') {
+        acceptBodies.push(options?.body as string);
+        return Promise.resolve(acceptBodies.length === 1
+          ? new Response(JSON.stringify({ error: 'You already set up a child profile.', code: 'has_own_family' }), { status: 409, headers: { 'Content-Type': 'application/json' } })
+          : new Response(JSON.stringify({ result: { status: 'joined' } }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      }
+      if (url === '/api/household') return Promise.resolve(new Response(JSON.stringify({ household: null }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      if (url === '/api/memories') return Promise.resolve(new Response(JSON.stringify({ memories: [], limit: 12 }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      return Promise.resolve(new Response(JSON.stringify({ suggestions: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    getSession.mockResolvedValue({ data: { session: { access_token: 'token', user: { id: 'user-1' } } } });
+    from.mockImplementation((table: string) => {
+      if (table === 'child_profiles') return queryResult(savedProfile);
+      if (table === 'conversations') return queryResult({ id: 'conversation-1', child_profile_id: 'profile-1', user_id: 'user-1' });
+      return queryResult([]);
+    });
+
+    render(<CacheApp />);
+
+    const dialog = await screen.findByRole('dialog', { name: /join your partner’s family/i });
+    expect(window.localStorage.getItem('cache-partner-invite')).toBe('v'.repeat(43));
+    await user.click(within(dialog).getByRole('button', { name: /join and replace mine/i }));
+
+    expect(await screen.findByText(/you joined your partner’s family/i)).toBeInTheDocument();
+    expect(JSON.parse(acceptBodies[1])).toEqual({ token: 'v'.repeat(43), replaceOwnFamily: true });
+    expect(window.localStorage.getItem('cache-partner-invite')).toBeNull();
+  });
+
   it('requests a magic link from the signed-out app', async () => {
     const user = userEvent.setup();
     signInWithOtp.mockResolvedValue({ error: null });
@@ -171,6 +247,58 @@ describe('CacheApp', () => {
     expect(editButton).toHaveFocus();
   });
 
+  it('opens the mobile saved-context drawer with tabs that respond to arrow keys', async () => {
+    const user = userEvent.setup();
+    getSession.mockResolvedValue({ data: { session: { access_token: 'token', user: { id: 'user-1' } } } });
+    from.mockImplementation((table: string) => {
+      if (table === 'child_profiles') return queryResult(savedProfile);
+      if (table === 'conversations') return queryResult({ id: 'conversation-1', child_profile_id: 'profile-1', user_id: 'user-1' });
+      return queryResult([]);
+    });
+    render(<CacheApp />);
+
+    await user.click(await screen.findByRole('button', { name: 'Open Milo’s saved context' }));
+    const drawer = screen.getByRole('dialog', { name: "Milo's saved context" });
+    const aboutTab = within(drawer).getByRole('tab', { name: 'About' });
+    expect(aboutTab).toHaveAttribute('aria-selected', 'true');
+
+    aboutTab.focus();
+    await user.keyboard('{ArrowRight}');
+    const notesTab = within(drawer).getByRole('tab', { name: 'Notes' });
+    expect(notesTab).toHaveAttribute('aria-selected', 'true');
+    expect(notesTab).toHaveFocus();
+    expect(within(drawer).getByRole('heading', { name: 'What Cache remembers' })).toBeInTheDocument();
+
+    await user.keyboard('{End}');
+    expect(within(drawer).getByRole('tab', { name: 'Family' })).toHaveAttribute('aria-selected', 'true');
+    await user.click(within(drawer).getByRole('button', { name: 'Close saved context' }));
+    expect(screen.queryByRole('dialog', { name: "Milo's saved context" })).not.toBeInTheDocument();
+  });
+
+  it('keeps Tab inside the saved-context drawer when inactive tabs come last in the DOM', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ memories: [], limit: 12, suggestions: [], household: null }), { status: 200, headers: { 'Content-Type': 'application/json' } }))));
+    getSession.mockResolvedValue({ data: { session: { access_token: 'token', user: { id: 'user-1' } } } });
+    from.mockImplementation((table: string) => {
+      if (table === 'child_profiles') return queryResult(savedProfile);
+      if (table === 'conversations') return queryResult({ id: 'conversation-1', child_profile_id: 'profile-1', user_id: 'user-1' });
+      return queryResult([]);
+    });
+    render(<CacheApp />);
+
+    await user.click(await screen.findByRole('button', { name: 'Open Milo’s saved context' }));
+    const drawer = screen.getByRole('dialog', { name: "Milo's saved context" });
+    await user.click(within(drawer).getByRole('tab', { name: 'Family' }));
+    await user.click(within(drawer).getByRole('tab', { name: 'Notes' }));
+
+    const tabbable = Array.from(drawer.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), textarea, input, select, [tabindex]'))
+      .filter((element) => element.tabIndex >= 0);
+    tabbable[tabbable.length - 1].focus();
+    await user.tab();
+    expect(drawer).toContainElement(document.activeElement as HTMLElement);
+    expect(within(drawer).getByRole('button', { name: 'Close saved context' })).toHaveFocus();
+  });
+
   it('traps focus in account settings and resets deletion confirmation when closed', async () => {
     const user = userEvent.setup();
     getSession.mockResolvedValue({ data: { session: { access_token: 'token', user: { id: 'user-1' } } } });
@@ -181,7 +309,7 @@ describe('CacheApp', () => {
     });
     render(<CacheApp />);
 
-    expect(await screen.findByText('Chatting about Milo')).toBeInTheDocument();
+    expect(await screen.findByText('Talking about Milo')).toBeInTheDocument();
     expect(screen.getByText('Try this first:')).toBeInTheDocument();
     const accountButton = screen.getByRole('button', { name: 'Account' });
     await user.click(accountButton);
@@ -225,6 +353,41 @@ describe('CacheApp', () => {
     expect(input).toHaveValue('Help me think through a hard moment with Milo.\nOne more detail');
   });
 
+  it('keeps the latest reply in view when content below it loads afterwards', async () => {
+    const observed: { callback: ResizeObserverCallback; target?: Element }[] = [];
+    vi.stubGlobal('ResizeObserver', class {
+      private entry: { callback: ResizeObserverCallback; target?: Element };
+      constructor(callback: ResizeObserverCallback) { this.entry = { callback }; observed.push(this.entry); }
+      observe(target: Element) { this.entry.target = target; }
+      disconnect() {}
+      unobserve() {}
+    });
+    getSession.mockResolvedValue({ data: { session: { access_token: 'token', user: { id: 'user-1' } } } });
+    from.mockImplementation((table: string) => {
+      if (table === 'child_profiles') return queryResult(savedProfile);
+      if (table === 'conversations') return queryResult({ id: 'conversation-1', child_profile_id: 'profile-1', user_id: 'user-1' });
+      if (table === 'messages') return queryResult([{ id: 'assistant-1', conversation_id: 'conversation-1', user_id: 'user-1', role: 'assistant', content: 'Try a visual timer.', created_at: '2026-01-01T00:00:00.000Z' }]);
+      return queryResult([]);
+    });
+    render(<CacheApp />);
+    await screen.findByText('Try a visual timer.');
+
+    const conversation = observed.find((entry) => entry.target?.contains(screen.getByText('Try a visual timer.')));
+    expect(conversation?.target).toBeDefined();
+    const target = conversation!.target as HTMLElement;
+    const scrollIntoView = vi.mocked(HTMLElement.prototype.scrollIntoView);
+    scrollIntoView.mockClear();
+
+    Object.defineProperty(target, 'offsetHeight', { configurable: true, value: 900 });
+    conversation!.callback([], {} as ResizeObserver);
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'end' });
+
+    scrollIntoView.mockClear();
+    Object.defineProperty(target, 'offsetHeight', { configurable: true, value: 600 });
+    conversation!.callback([], {} as ResizeObserver);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
   it('shows persisted memory suggestions below the related Cache reply and dismisses one explicitly', async () => {
     const user = userEvent.setup();
     const fetchMock = vi.fn((url: string) => {
@@ -245,9 +408,9 @@ describe('CacheApp', () => {
     });
     render(<CacheApp />);
 
-    expect(await screen.findByText('Want me to remember anything from this?')).toBeInTheDocument();
+    expect(await screen.findByText('Remember this for next time?')).toBeInTheDocument();
     expect(screen.getByText('Transitions are harder after screen time.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+    await user.click(screen.getByRole('button', { name: 'Not now' }));
     expect(fetchMock).toHaveBeenCalledWith('/api/memory-suggestions/suggestion-1', expect.objectContaining({ method: 'PATCH' }));
     expect(screen.queryByText('Transitions are harder after screen time.')).not.toBeInTheDocument();
   });
@@ -274,7 +437,7 @@ describe('CacheApp', () => {
     });
     render(<CacheApp />);
 
-    const disclosure = await screen.findByText('Using saved context');
+    const disclosure = await screen.findByText('Used 1 saved note');
     const details = disclosure.closest('details');
     expect(details).not.toHaveAttribute('open');
     await user.click(disclosure);
@@ -303,10 +466,10 @@ describe('CacheApp', () => {
       .map(([, options]) => JSON.parse((options as RequestInit).body as string));
 
     const first = render(<CacheApp />);
-    await screen.findByPlaceholderText('What’s going on with Milo?');
+    await screen.findByPlaceholderText('What happened?');
     first.unmount();
     render(<CacheApp />);
-    await screen.findByPlaceholderText('What’s going on with Milo?');
+    await screen.findByPlaceholderText('What happened?');
 
     const bodies = sessionEventBodies();
     expect(bodies).toHaveLength(2);
@@ -605,6 +768,8 @@ describe('CacheApp', () => {
       if (url.startsWith('/api/memory-suggestions')) return Promise.resolve(new Response(JSON.stringify({ suggestions: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
       if (url === '/api/product-events') return Promise.resolve(new Response(null, { status: 204 }));
       if (url === '/api/memories') return Promise.resolve(new Response(JSON.stringify({ memories: [], limit: 12 }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      if (url === '/api/household') return Promise.resolve(new Response(JSON.stringify({ household: null }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      if (url === '/api/guides') return Promise.resolve(new Response(JSON.stringify({ guides: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
       return new Promise<Response>((_resolve, reject) => {
       pendingRequests.push(options ?? {});
       options?.signal?.addEventListener('abort', () => reject(new DOMException('Request aborted', 'AbortError')));
@@ -736,9 +901,9 @@ describe('CacheApp', () => {
     });
     render(<CacheApp />);
 
-    expect(await screen.findByText('About this guidance')).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'About this guidance' }));
     expect(screen.getByText('Cache is an AI that offers general parenting guidance. It isn’t medical, mental health, or emergency care. If someone may be in danger right now, Cache will pause the chat and point you to urgent help.')).toBeInTheDocument();
-    expect(screen.getByText('General parenting guidance only. For urgent or health concerns, contact a professional or emergency services.')).toBeInTheDocument();
+    expect(screen.getByText('General parenting guidance, not medical or emergency care.')).toBeInTheDocument();
 
     await user.click(await screen.findByRole('button', { name: 'Account' }));
     const dialog = await screen.findByRole('dialog', { name: /your cache data/i });
@@ -817,12 +982,12 @@ describe('CacheApp', () => {
       }, [{ id: 'assistant-1', conversation_id: 'conversation-1', user_id: 'user-1', role: 'assistant', content: 'Try a visual timer.', created_at: '2026-01-01T00:00:00.000Z' }]);
       render(<CacheApp />);
 
-      const card = (await screen.findByText('Want me to remember anything from this?')).closest('section')!;
-      await user.click(within(card).getByRole('button', { name: 'Save' }));
+      const card = (await screen.findByText('Remember this for next time?')).closest('section')!;
+      await user.click(within(card).getByRole('button', { name: 'Save note' }));
 
       expect(await within(card).findByRole('alert')).toHaveTextContent('This child already has 12 saved memories. Remove one before saving another.');
       expect(within(card).getByText('Transitions are harder after screen time.')).toBeInTheDocument();
-      await user.click(within(card).getByRole('button', { name: 'Manage saved memories' }));
+      await user.click(within(card).getByRole('button', { name: 'Manage saved notes' }));
 
       const drawer = await screen.findByRole('dialog', { name: "Milo's saved context" });
       expect(within(drawer).getByRole('heading', { name: 'What Cache remembers' })).toHaveFocus();
@@ -848,12 +1013,153 @@ describe('CacheApp', () => {
 
       const panel = (await screen.findByRole('heading', { name: 'What Cache remembers' })).closest('section')!;
       expect(await within(panel).findByText('1 of 12')).toBeInTheDocument();
-      const card = (await screen.findByText('Want me to remember anything from this?')).closest('section')!;
-      await user.click(within(card).getByRole('button', { name: 'Save' }));
+      const card = (await screen.findByText('Remember this for next time?')).closest('section')!;
+      await user.click(within(card).getByRole('button', { name: 'Save note' }));
 
       expect(await within(panel).findByText('2 of 12')).toBeInTheDocument();
       expect(within(panel).getByText('Transitions are harder after screen time.')).toBeInTheDocument();
-      expect(screen.queryByText('Want me to remember anything from this?')).not.toBeInTheDocument();
+      expect(screen.queryByText('Remember this for next time?')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('composer', () => {
+    const requestId = 'f8b67515-5e62-4a65-b7c7-69b7d7c1b471';
+    const draftKey = 'cache-chat-draft:user-1:profile-1';
+    const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+    const sentParent = { id: 'parent-1', conversation_id: 'conversation-1', user_id: 'user-1', role: 'parent', content: 'What should I try?', created_at: '2026-01-01T00:00:00.000Z' };
+    const sentReply = { id: 'assistant-2', conversation_id: 'conversation-1', user_id: 'user-1', role: 'assistant', content: 'Try one calm step.', created_at: '2026-01-01T00:00:01.000Z' };
+
+    function setUp(chat: () => Promise<Response>, cancel: () => Promise<Response> = () => Promise.resolve(json({ status: 'cancelled' }))) {
+      vi.stubGlobal('crypto', { randomUUID: vi.fn(() => requestId) });
+      const fetchMock = vi.fn((url: string, options?: RequestInit) => {
+        if (url === '/api/chat') {
+          // A hanging request still ends when Stop aborts it, like a real fetch.
+          return new Promise<Response>((resolve, reject) => {
+            options?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+            void chat().then(resolve, reject);
+          });
+        }
+        if (url === '/api/chat/cancel') return cancel();
+        return Promise.resolve(json({ suggestions: [] }));
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      getSession.mockResolvedValue({ data: { session: { access_token: 'token', user: { id: 'user-1' } } } });
+      from.mockImplementation((table: string) => {
+        if (table === 'child_profiles') return queryResult(savedProfile);
+        if (table === 'conversations') return queryResult({ id: 'conversation-1', child_profile_id: 'profile-1', user_id: 'user-1' });
+        return queryResult([]);
+      });
+      return fetchMock;
+    }
+
+    const never = () => new Promise<Response>(() => undefined);
+
+    beforeEach(() => window.localStorage.clear());
+    afterEach(() => window.localStorage.clear());
+
+    it('adds a new line instead of sending when Enter is pressed on a touch screen', async () => {
+      vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: query === '(pointer: coarse)', addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+      const fetchMock = setUp(never);
+      render(<CacheApp />);
+
+      const input = await screen.findByLabelText('Message Cache');
+      fireEvent.change(input, { target: { value: 'Bedtime again' } });
+      fireEvent.keyDown(input, { key: 'Enter' });
+
+      expect(input).toHaveValue('Bedtime again');
+      expect(fetchMock).not.toHaveBeenCalledWith('/api/chat', expect.anything());
+      expect(screen.queryByText(/Shift\+Enter for a new line/)).not.toBeInTheDocument();
+    });
+
+    it('restores an unsent draft and clears saved drafts on sign-out', async () => {
+      window.localStorage.setItem(draftKey, 'She cried at drop-off and');
+      setUp(never);
+      let authListener!: (event: string, nextSession: unknown) => void;
+      onAuthStateChange.mockImplementation((callback: typeof authListener) => {
+        authListener = callback;
+        return { data: { subscription: { unsubscribe: vi.fn() } } };
+      });
+      render(<CacheApp />);
+
+      const input = await screen.findByLabelText('Message Cache');
+      await waitFor(() => expect(input).toHaveValue('She cried at drop-off and'));
+      fireEvent.change(input, { target: { value: 'She cried at drop-off and wouldn’t let go' } });
+      expect(window.localStorage.getItem(draftKey)).toBe('She cried at drop-off and wouldn’t let go');
+
+      act(() => authListener('SIGNED_OUT', null));
+      expect(window.localStorage.getItem(draftKey)).toBeNull();
+    });
+
+    it('removes the saved draft once the message is sent', async () => {
+      window.localStorage.setItem(draftKey, 'What should I try?');
+      setUp(() => Promise.resolve(json({ parentMessage: sentParent, message: sentReply })));
+      render(<CacheApp />);
+
+      const input = await screen.findByLabelText('Message Cache');
+      await waitFor(() => expect(input).toHaveValue('What should I try?'));
+      fireEvent.submit(input.closest('form')!);
+
+      expect(await screen.findByText('Try one calm step.')).toBeInTheDocument();
+      expect(window.localStorage.getItem(draftKey)).toBeNull();
+    });
+
+    it('grows with its text up to 40% of the screen, then scrolls', async () => {
+      const scrollHeight = vi.spyOn(HTMLTextAreaElement.prototype, 'scrollHeight', 'get').mockReturnValue(600);
+      vi.stubGlobal('innerHeight', 800);
+      setUp(never);
+      render(<CacheApp />);
+
+      const input = await screen.findByLabelText('Message Cache');
+      fireEvent.change(input, { target: { value: 'A long story about bedtime' } });
+
+      expect(input.style.height).toBe('320px');
+      expect(input.style.overflowY).toBe('auto');
+      scrollHeight.mockRestore();
+    });
+
+    it('stops a reply, deletes the message on the server and puts it back in the composer', async () => {
+      const fetchMock = setUp(never);
+      render(<CacheApp />);
+      const input = await screen.findByLabelText('Message Cache');
+      fireEvent.change(input, { target: { value: 'What should I try?' } });
+      fireEvent.submit(input.closest('form')!);
+      expect(await screen.findByText('What should I try?')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Stop reply' }));
+
+      await waitFor(() => expect(input).toHaveValue('What should I try?'));
+      expect(screen.queryByRole('article', { name: 'Your message' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled();
+      const cancelCall = fetchMock.mock.calls.find(([url]) => url === '/api/chat/cancel');
+      expect(JSON.parse((cancelCall![1] as RequestInit).body as string)).toEqual({ clientRequestId: requestId });
+      expect(fetchMock.mock.calls.filter(([url]) => url === '/api/chat')).toHaveLength(1);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('shows the reply when Cache had already finished before Stop', async () => {
+      setUp(never, () => Promise.resolve(json({ status: 'completed', parentMessage: sentParent, message: sentReply })));
+      render(<CacheApp />);
+      const input = await screen.findByLabelText('Message Cache');
+      fireEvent.change(input, { target: { value: 'What should I try?' } });
+      fireEvent.submit(input.closest('form')!);
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Stop reply' }));
+
+      expect(await screen.findByText('Try one calm step.')).toBeInTheDocument();
+      expect(input).toHaveValue('');
+    });
+
+    it('offers Try again when the server could not stop the reply', async () => {
+      setUp(never, () => Promise.resolve(json({ error: 'Cache couldn’t stop that reply.' }, 500)));
+      render(<CacheApp />);
+      const input = await screen.findByLabelText('Message Cache');
+      fireEvent.change(input, { target: { value: 'What should I try?' } });
+      fireEvent.submit(input.closest('form')!);
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Stop reply' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Cache couldn’t stop that reply. Tap Try again to see it.');
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     });
   });
 });
