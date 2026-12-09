@@ -96,7 +96,7 @@ Footer: wordmark, product links, sign in, privacy
 
 Every CTA on the page ends at the same waitlist form, so the funnel keeps one
 entry point while access is gated. Screenshots live in `public/screens/` and
-come from `marketing` demo captures with a made-up family.
+are demo captures of the real app with a made-up family (Nora).
 
 Keep the story in this order: demonstrate the product, explain the model,
 then make the final request.
