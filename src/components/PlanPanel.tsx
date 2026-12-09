@@ -13,7 +13,7 @@ async function readError(response: Response, fallback: string) {
   return typeof body?.error === 'string' ? body.error : fallback;
 }
 
-// Cache Plus: one subscription for the family. Shows the plan, starts checkout,
+// The Family plan: one subscription for the family. Shows the plan, starts checkout,
 // and opens Stripe's billing portal for the parent who pays.
 export default function PlanPanel({ accessToken, returnedFromCheckout = false }: PlanPanelProps) {
   const [billing, setBilling] = useState<BillingStatus | null>(null);
@@ -67,11 +67,11 @@ export default function PlanPanel({ accessToken, returnedFromCheckout = false }:
 
   return <section className="mb-8 rounded-2xl border border-sage/25 bg-mist/60 p-5" aria-labelledby="plan-title">
     <p className="app-eyebrow">Your family’s plan</p>
-    <h2 id="plan-title" className="mt-2 flex items-center gap-2 font-serif text-2xl"><Sparkles className="size-5 text-clay" aria-hidden="true" />{isPlus ? 'Cache Plus' : 'Cache Free'}</h2>
+    <h2 id="plan-title" className="mt-2 flex items-center gap-2 font-serif text-2xl"><Sparkles className="size-5 text-clay" aria-hidden="true" />{isPlus ? 'Family plan' : 'Free plan'}</h2>
     {loading && <p className="mt-3 flex items-center gap-2 text-sm text-ink/60" role="status"><Loader2 className="size-4 animate-spin" />Loading your plan…</p>}
     {!loading && billing?.enabled && <p className="mt-3 text-sm leading-relaxed text-ink/75">{planSummary(billing)}</p>}
     {!loading && billing?.enabled && !isPlus && <>
-      <p className="mt-3 text-sm leading-relaxed text-ink/75">Cache Plus gives both parents unlimited chat. One subscription covers your whole family.</p>
+      <p className="mt-3 text-sm leading-relaxed text-ink/75">The Family plan gives both parents unlimited questions to Cache. One subscription covers your whole family.</p>
       <div className="mt-4 flex flex-col gap-2 sm:flex-row">
         {billing.prices?.month && <button type="button" disabled={busy !== null} onClick={() => void redirectTo('/api/billing/checkout', { interval: 'month' }, 'month')} className="app-button">
           {busy === 'month' && <Loader2 className="size-4 animate-spin" />}{trial} · {formatPrice(billing.prices.month)}/mo

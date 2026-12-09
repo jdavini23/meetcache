@@ -42,7 +42,7 @@ export function formatPlanDate(value: string | null | undefined) {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-// A short line on the family's plan, shown under the Cache Plus heading.
+// A short line on the family's plan, shown under the plan heading.
 export function planSummary(billing: BillingStatus) {
   if (billing.plan !== 'plus') {
     const limit = billing.freeDailyLimit ?? 0;
@@ -50,8 +50,8 @@ export function planSummary(billing: BillingStatus) {
     return `Free plan: ${limit} messages a day for each parent. You’ve used ${used} today.`;
   }
   const who = billing.paidByMe ? 'You pay' : 'Your partner pays';
-  if (billing.status === 'past_due') return `${who} for Cache Plus, and the last payment didn’t go through. Update the card to keep it.`;
-  if (billing.cancelAtPeriodEnd) return `Cache Plus ends ${formatPlanDate(billing.currentPeriodEndsAt ?? billing.trialEndsAt)}. Both parents have unlimited chat until then.`;
+  if (billing.status === 'past_due') return `${who} for the Family plan, and the last payment didn’t go through. Update the card to keep it.`;
+  if (billing.cancelAtPeriodEnd) return `The Family plan ends ${formatPlanDate(billing.currentPeriodEndsAt ?? billing.trialEndsAt)}. Both parents have unlimited chat until then.`;
   if (billing.status === 'trialing') return `Free trial until ${formatPlanDate(billing.trialEndsAt)}. Both parents have unlimited chat. ${who === 'You pay' ? 'You’re' : 'Your partner is'} billed after that.`;
-  return `${who} for Cache Plus${billing.interval ? `, billed ${billing.interval === 'year' ? 'yearly' : 'monthly'}` : ''}. Both parents have unlimited chat.`;
+  return `${who} for the Family plan${billing.interval ? `, billed ${billing.interval === 'year' ? 'yearly' : 'monthly'}` : ''}. Both parents have unlimited chat.`;
 }

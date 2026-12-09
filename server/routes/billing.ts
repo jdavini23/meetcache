@@ -89,7 +89,7 @@ export function registerBillingRoutes(app: express.Express, { supabase, billing,
     if (interval !== 'month' && interval !== 'year') return sendError(response, 400, 'Choose monthly or yearly.');
     const authenticated = await getAuthenticatedUser(request, response, supabase);
     if (!authenticated) return;
-    if (!billing) return sendError(response, 503, 'Cache Plus isn’t available yet.', 'billing_disabled');
+    if (!billing) return sendError(response, 503, 'The Family plan isn’t available yet.', 'billing_disabled');
     const { stripe, trialDays } = billing;
     const user = authenticated.user;
 
@@ -97,7 +97,7 @@ export function registerBillingRoutes(app: express.Express, { supabase, billing,
       const householdId = await findHouseholdId(supabase, user.id);
       if (!householdId) return sendError(response, 409, 'Set up your child’s profile before upgrading.', 'household_not_found');
       let row = await findHouseholdBilling(supabase, householdId);
-      if (isEntitled(row)) return sendError(response, 409, 'Your family already has Cache Plus.', 'already_subscribed');
+      if (isEntitled(row)) return sendError(response, 409, 'Your family already has the Family plan.', 'already_subscribed');
 
       const prices = await findPlusPrices(stripe);
       const price = prices[interval];
@@ -158,14 +158,14 @@ export function registerBillingRoutes(app: express.Express, { supabase, billing,
   app.post('/api/billing/portal', async (request, response) => {
     const authenticated = await getAuthenticatedUser(request, response, supabase);
     if (!authenticated) return;
-    if (!billing) return sendError(response, 503, 'Cache Plus isn’t available yet.', 'billing_disabled');
+    if (!billing) return sendError(response, 503, 'The Family plan isn’t available yet.', 'billing_disabled');
     const userId = authenticated.user.id;
 
     try {
       const householdId = await findHouseholdId(supabase, userId);
       const row = householdId ? await findHouseholdBilling(supabase, householdId) : null;
       if (!row?.stripe_subscription_id) return sendError(response, 404, 'Your family doesn’t have a subscription to manage.', 'no_subscription');
-      if (row.billing_user_id !== userId) return sendError(response, 403, 'Your partner pays for Cache Plus, so they manage it.', 'not_payer');
+      if (row.billing_user_id !== userId) return sendError(response, 403, 'Your partner pays for the Family plan, so they manage it.', 'not_payer');
       const base = billingReturnBase(request.header('origin'), waitlistAlert.appUrl);
       const session = await billing.stripe.billingPortal.sessions.create({ customer: row.stripe_customer_id, return_url: `${base}/app?billing=portal` });
       return response.status(200).json({ url: session.url });

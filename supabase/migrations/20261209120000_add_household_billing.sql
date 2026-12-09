@@ -1,4 +1,4 @@
--- Cache Plus: one paid subscription per family (household). One parent pays and
+-- Cache Family plan: one paid subscription per family (household). One parent pays and
 -- both parents get Plus. Stripe is the source of truth; this row mirrors the
 -- family's Stripe customer and its current subscription, and is written only by
 -- the API (service role) from Stripe webhooks and the checkout return.

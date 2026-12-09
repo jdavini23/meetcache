@@ -2210,8 +2210,8 @@ describe('Cache Plus billing', () => {
   function fakeStripe() {
     return {
       prices: { list: vi.fn().mockResolvedValue({ data: [
-        { id: 'price_month', lookup_key: 'cache_plus_monthly', unit_amount: 599, currency: 'usd' },
-        { id: 'price_year', lookup_key: 'cache_plus_yearly', unit_amount: 4900, currency: 'usd' },
+        { id: 'price_month', lookup_key: 'cache_family_monthly', unit_amount: 599, currency: 'usd' },
+        { id: 'price_year', lookup_key: 'cache_family_yearly', unit_amount: 4900, currency: 'usd' },
       ] }) },
       customers: { create: vi.fn().mockResolvedValue({ id: 'cus_new' }), update: vi.fn().mockResolvedValue({}) },
       checkout: { sessions: { create: vi.fn().mockResolvedValue({ url: 'https://checkout.stripe.com/c/pay/cs_test' }) } },

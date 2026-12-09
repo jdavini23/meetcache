@@ -188,7 +188,7 @@ export function registerChatRoutes(app: express.Express, context: AppContext) {
       return response.status(429).json({ error: 'Cache needs a short break.' });
     }
 
-    // With billing on, free families get a smaller daily cap; Cache Plus keeps the
+    // With billing on, free families get a smaller daily cap; the Family plan keeps the
     // cost ceiling. If the plan can't be read, the parent is not blocked.
     let onFreePlan = false;
     if (billing && householdId) {
@@ -205,7 +205,7 @@ export function registerChatRoutes(app: express.Express, context: AppContext) {
     if (dailyLimitError) throw dailyLimitError;
     if (!dailyLimitAllowed && onFreePlan) {
       logEvent('chat_free_limit_reached', response.locals.requestId);
-      return sendError(response, 429, `You’ve used today’s ${billing!.freeDailyLimit} free messages. Cache Plus gives both parents unlimited chat, or Cache will be ready again tomorrow.`, 'free_limit_reached');
+      return sendError(response, 429, `You’ve used today’s ${billing!.freeDailyLimit} free messages. The Family plan gives both parents unlimited questions, or Cache will be ready again tomorrow.`, 'free_limit_reached');
     }
     if (!dailyLimitAllowed) {
       response.setHeader('Retry-After', '3600');

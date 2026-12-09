@@ -35,7 +35,7 @@ export type AppDependencies = {
   // is abandoned for the next attempt.
   firstResponseTimeoutSeconds?: number;
   waitlistAlert?: WaitlistAlertConfig;
-  // Stripe billing for Cache Plus. Absent means billing is off: no free cap, no paywall.
+  // Stripe billing for the Family plan. Absent means billing is off: no free cap, no paywall.
   billing?: BillingConfig;
 };
 

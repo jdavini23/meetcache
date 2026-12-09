@@ -1,11 +1,11 @@
 import Stripe from 'stripe';
 import { positiveInteger } from './config.js';
 
-// Cache Plus is one subscription per family: one parent pays, both parents get it.
+// The Family plan is one subscription per family: one parent pays, both parents get it.
 // Prices are found in Stripe by these lookup keys (see scripts/stripe-setup.mjs),
 // so changing a price needs no deploy.
-export const PLUS_LOOKUP_KEYS = { month: 'cache_plus_monthly', year: 'cache_plus_yearly' } as const;
-export type BillingInterval = keyof typeof PLUS_LOOKUP_KEYS;
+export const PLAN_LOOKUP_KEYS = { month: 'cache_family_monthly', year: 'cache_family_yearly' } as const;
+export type BillingInterval = keyof typeof PLAN_LOOKUP_KEYS;
 
 // A family keeps Plus while Stripe retries a failed payment (past_due).
 const ENTITLED_STATUSES = new Set(['trialing', 'active', 'past_due']);
@@ -107,9 +107,9 @@ let priceCache: { at: number; prices: Partial<Record<BillingInterval, PlusPrice>
 
 export async function findPlusPrices(stripe: Stripe, now = Date.now()) {
   if (priceCache && now - priceCache.at < 10 * 60 * 1000) return priceCache.prices;
-  const { data } = await stripe.prices.list({ lookup_keys: Object.values(PLUS_LOOKUP_KEYS), active: true, limit: 10 });
+  const { data } = await stripe.prices.list({ lookup_keys: Object.values(PLAN_LOOKUP_KEYS), active: true, limit: 10 });
   const prices: Partial<Record<BillingInterval, PlusPrice>> = {};
-  for (const [interval, lookupKey] of Object.entries(PLUS_LOOKUP_KEYS) as [BillingInterval, string][]) {
+  for (const [interval, lookupKey] of Object.entries(PLAN_LOOKUP_KEYS) as [BillingInterval, string][]) {
     const price = data.find((candidate) => candidate.lookup_key === lookupKey);
     if (price?.unit_amount != null) prices[interval] = { id: price.id, amount: price.unit_amount, currency: price.currency, interval };
   }

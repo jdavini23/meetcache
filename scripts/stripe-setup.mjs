@@ -1,4 +1,4 @@
-// Sets up Cache Plus in Stripe: the product, a monthly and a yearly price found by
+// Sets up the Cache Family plan in Stripe: the product, a monthly and a yearly price found by
 // lookup key, a customer portal configuration, and (with --webhook-url) the webhook
 // endpoint. Safe to run again: it reuses what already exists.
 //
@@ -24,7 +24,7 @@ if (/^(sk|rk)_live_/.test(key) && !args.includes('--live')) {
 }
 
 const stripe = new Stripe(key);
-const PRODUCT_ID = 'cache_plus';
+const PRODUCT_ID = 'cache_family';
 const monthly = Number(option('monthly', '599'));
 const yearly = Number(option('yearly', '4900'));
 
@@ -35,8 +35,8 @@ try {
 } catch {
   product = await stripe.products.create({
     id: PRODUCT_ID,
-    name: 'Cache Plus',
-    description: 'Unlimited Cache chat for both parents in your family.',
+    name: 'Cache Family plan',
+    description: 'Unlimited questions to Cache for both parents in your family.',
   });
   console.log(`Created product ${PRODUCT_ID}.`);
 }
@@ -56,14 +56,14 @@ async function ensurePrice(lookupKey, amount, interval) {
     recurring: { interval },
     lookup_key: lookupKey,
     transfer_lookup_key: true,
-    nickname: `Cache Plus ${interval === 'month' ? 'monthly' : 'yearly'}`,
+    nickname: `Cache Family ${interval === 'month' ? 'monthly' : 'yearly'}`,
   });
   console.log(`Created price ${lookupKey}: ${price.id} (${amount} cents a ${interval}).`);
   return price;
 }
 
-const monthlyPrice = await ensurePrice('cache_plus_monthly', monthly, 'month');
-const yearlyPrice = await ensurePrice('cache_plus_yearly', yearly, 'year');
+const monthlyPrice = await ensurePrice('cache_family_monthly', monthly, 'month');
+const yearlyPrice = await ensurePrice('cache_family_yearly', yearly, 'year');
 
 // The portal lets the paying parent update their card, switch monthly/yearly, see invoices and cancel.
 const portalFeatures = {
@@ -103,7 +103,7 @@ if (webhookUrl) {
     await stripe.webhookEndpoints.update(existing.id, { enabled_events: events });
     console.log(`Webhook ${webhookUrl} exists (${existing.id}). Its signing secret is in the Stripe dashboard.`);
   } else {
-    const endpoint = await stripe.webhookEndpoints.create({ url: webhookUrl, enabled_events: events, description: 'Cache Plus billing' });
+    const endpoint = await stripe.webhookEndpoints.create({ url: webhookUrl, enabled_events: events, description: 'Cache Family plan billing' });
     console.log(`Created webhook ${endpoint.id}. Set STRIPE_WEBHOOK_SECRET to: ${endpoint.secret}`);
   }
 }
