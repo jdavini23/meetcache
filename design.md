@@ -52,6 +52,9 @@ meaningful highlights; it should not become a general-purpose decoration color.
   provide emphasis.
 - **Interface and body:** Inter, sans-serif. Use it for supporting copy, form
   controls, labels, and buttons.
+- **Landing page:** the public page wraps itself in `.landing-type`, which swaps
+  the sans for Bricolage Grotesque and turns on Fraunces' `SOFT` and `WONK`
+  axes for rounder, livelier headings. The product (`/app`) keeps Inter.
 - **Hero heading:** 42px on small screens, 48px at `sm`, and 64px at `md`;
   tight tracking and approximately 1.1 line height.
 - **Section heading:** 30–36px, depending on viewport.

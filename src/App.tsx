@@ -28,7 +28,7 @@ export default function App({ pathname = window.location.pathname }: AppProps) {
   if (pathname === '/privacy') return <Privacy />;
   if (pathname.startsWith('/g/')) return <SharedGuide token={guideTokenFromPath(pathname)} />;
   return (
-    <div id="top" className="min-h-screen bg-cream flex flex-col selection:bg-terracotta/20 selection:text-terracotta overflow-x-hidden">
+    <div id="top" className="landing-type min-h-screen bg-cream flex flex-col selection:bg-terracotta/20 selection:text-terracotta overflow-x-hidden">
       {/* Sticky Top Navigation */}
       <Navbar onJoinClick={scrollToSignup} />
 
