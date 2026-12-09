@@ -55,6 +55,10 @@ meaningful highlights; it should not become a general-purpose decoration color.
 - **Landing page:** the public page wraps itself in `.landing-type`, which swaps
   the sans for Bricolage Grotesque and turns on Fraunces' `SOFT` and `WONK`
   axes for rounder, livelier headings. The product (`/app`) keeps Inter.
+- **Handwritten accent:** Caveat, via `.hand-label` (plus `.hand-tilt` for a
+  slight rotation). Use it for section eyebrows, pill badges, chat speaker
+  labels and short margin notes beside screenshots. Never for body copy,
+  buttons, prices, or anything a parent has to read twice.
 - **Hero heading:** 42px on small screens, 48px at `sm`, and 64px at `md`;
   tight tracking and approximately 1.1 line height.
 - **Section heading:** 30–36px, depending on viewport.

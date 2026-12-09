@@ -66,7 +66,7 @@ export default function FAQ() {
           transition={{ duration: 0.8, ease: [0.25, 0.1, 0.25, 1.0] }}
           className="text-center"
         >
-          <span className="text-[10px] font-bold uppercase tracking-widest text-terracotta">Questions</span>
+          <span className="hand-label hand-tilt text-terracotta">Questions</span>
           <h2 id="faq-heading" className="mt-5 font-serif text-3xl sm:text-4xl font-medium tracking-tight text-ink">
             What parents ask before they join.
           </h2>

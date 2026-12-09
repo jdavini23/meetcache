@@ -77,7 +77,7 @@ export default function Hero() {
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, delay: 0.2 }}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-sage/10 border border-sage/20 text-[10px] sm:text-xs font-medium tracking-wide text-sage uppercase mb-4 sm:mb-7"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-sage/10 border border-sage/20 hand-label !text-lg sm:!text-xl text-moss mb-4 sm:mb-7"
         >
           <span className="h-1.5 w-1.5 rounded-full bg-sage animate-pulse" />
           <span>For parents of children ages 1–6</span>

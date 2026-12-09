@@ -12,6 +12,8 @@ interface Feature {
   points: string[];
   screenshot: string;
   alt: string;
+  /** A short handwritten note beside the screenshot. */
+  note: string;
 }
 
 const FEATURES: Feature[] = [
@@ -26,6 +28,7 @@ const FEATURES: Feature[] = [
       'Shows which saved notes it used, so you can see why',
       'Points you to urgent help when something sounds serious'
     ],
+    note: 'it remembered what worked last week',
     screenshot: '/screens/chat.webp',
     alt: "Cache chat: a parent writes that it's a solo bedtime and Nora is melting down about bath. Cache replies with three steps that already worked for Nora and lists the three saved notes it used."
   },
@@ -40,6 +43,7 @@ const FEATURES: Feature[] = [
       'Edit or remove any note whenever you like',
       'Every answer draws on the same notes, whoever is asking'
     ],
+    note: 'your partner added these',
     screenshot: '/screens/shared-notes.webp',
     alt: "Nora's profile open to the Notes tab, titled What Cache remembers, with saved notes under What helps, Triggers, and What makes it harder, each marked as added by your partner."
   },
@@ -53,6 +57,7 @@ const FEATURES: Feature[] = [
       'Notes either of you adds show up for both',
       'Your own chats stay private unless you share one'
     ],
+    note: 'one email, and you are both in',
     screenshot: '/screens/partner-invite.webp',
     alt: "Nora's profile open to the Family tab, titled Parenting together, with a partner's email entered and a Send invite button."
   }
@@ -73,7 +78,7 @@ export default function Features() {
           transition={{ duration: 0.8, ease: [0.25, 0.1, 0.25, 1.0] }}
           className="text-center max-w-2xl mx-auto mb-14 md:mb-20"
         >
-          <span className="text-[10px] font-bold uppercase tracking-widest text-terracotta">Inside Cache</span>
+          <span className="hand-label hand-tilt text-terracotta">Inside Cache</span>
           <h2
             id="features-heading"
             className="mt-5 font-serif text-3xl sm:text-4xl font-medium tracking-tight text-ink"
@@ -103,12 +108,22 @@ export default function Features() {
                     className={`pointer-events-none absolute left-1/2 top-1/2 h-[380px] w-[380px] -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl ${index % 2 === 1 ? 'bg-terracotta/10' : 'bg-sage/15'}`}
                     aria-hidden="true"
                   />
+                  <p
+                    aria-hidden="true"
+                    className={`hand-label relative z-10 mb-3 flex items-end justify-center gap-1 !text-2xl text-terracotta ${index % 2 === 1 ? '-rotate-3 md:justify-end md:pr-2' : 'rotate-[-4deg] md:justify-start md:pl-2'}`}
+                  >
+                    {feature.note}
+                    <svg viewBox="0 0 40 32" className={`h-7 w-9 shrink-0 ${index % 2 === 1 ? '-scale-x-100' : ''}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M3 4c12 1 24 7 30 22" />
+                      <path d="M26 22l7 5 2-9" />
+                    </svg>
+                  </p>
                   <PhoneFrame src={feature.screenshot} alt={feature.alt} />
                 </div>
               </div>
 
               <div className={index % 2 === 1 ? 'md:order-1' : ''}>
-                <div className="inline-flex items-center gap-2 rounded-full border border-sage/20 bg-sage/10 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-moss">
+                <div className="hand-label inline-flex items-center gap-2 rounded-full border border-sage/20 bg-sage/10 px-3 py-1 !text-xl text-moss">
                   <span aria-hidden="true">{feature.icon}</span>
                   {feature.eyebrow}
                 </div>

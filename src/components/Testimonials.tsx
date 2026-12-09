@@ -41,7 +41,7 @@ export default function Testimonials({ items = TESTIMONIALS }: TestimonialsProps
             >
               <figure>
                 <blockquote className="font-serif text-lg italic leading-relaxed text-ink">“{item.quote}”</blockquote>
-                <figcaption className="mt-5 text-xs font-semibold uppercase tracking-widest text-sage">{item.attribution}</figcaption>
+                <figcaption className="hand-label mt-5 text-moss">{item.attribution}</figcaption>
               </figure>
             </motion.li>
           ))}

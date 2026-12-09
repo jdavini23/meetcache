@@ -46,7 +46,7 @@ export default function Pricing({ onJoinClick }: PricingProps) {
           transition={{ duration: 0.8, ease: [0.25, 0.1, 0.25, 1.0] }}
           className="text-center max-w-2xl mx-auto"
         >
-          <span className="text-[10px] font-bold uppercase tracking-widest text-sage">Pricing</span>
+          <span className="hand-label hand-tilt text-moss">Pricing</span>
           <h2 id="pricing-heading" className="mt-5 font-serif text-3xl sm:text-4xl font-medium tracking-tight text-ink">
             One price for your whole family.
           </h2>
@@ -117,7 +117,7 @@ export default function Pricing({ onJoinClick }: PricingProps) {
             <div className="pointer-events-none absolute -right-20 -top-20 h-56 w-56 rounded-full bg-terracotta/15 blur-3xl" aria-hidden="true" />
             <div className="relative flex items-center justify-between gap-3">
               <h3 className="font-serif text-2xl font-medium">Family</h3>
-              <span className="rounded-full bg-terracotta px-3 py-1 text-[10px] font-bold uppercase tracking-widest text-white">For two parents</span>
+              <span className="hand-label rotate-3 rounded-full bg-terracotta px-3 pb-1 pt-0.5 !text-xl text-white">For two parents</span>
             </div>
             <p className="relative mt-2 text-sm text-cream/70">For families who lean on Cache every week.</p>
             <p className="relative mt-6 flex items-baseline gap-1" aria-live="polite">

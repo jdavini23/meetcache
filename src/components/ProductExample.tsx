@@ -17,7 +17,7 @@ export default function ProductExample() {
           transition={{ duration: 0.8, ease: [0.25, 0.1, 0.25, 1.0] }}
           className="text-center max-w-2xl mx-auto mb-8 sm:mb-12"
         >
-          <span className="text-[10px] uppercase tracking-widest font-bold text-terracotta">
+          <span className="hand-label hand-tilt text-terracotta">
             Illustrative example
           </span>
           <h2 className="font-serif text-3xl sm:text-4xl font-medium tracking-tight text-ink mt-5 mb-5 italic">
@@ -49,7 +49,7 @@ export default function ProductExample() {
 
           <div className="flex items-start gap-3 sm:gap-4 max-w-2xl ml-auto">
             <div className="flex-1 bg-cream rounded-2xl rounded-tr-sm px-5 py-4 border border-ink/5">
-              <p className="text-[10px] uppercase tracking-widest font-bold text-ink/45 mb-2">You</p>
+              <p className="hand-label text-xl text-ink/60 mb-1">You</p>
               <p className="font-sans text-sm sm:text-base text-ink/85 leading-relaxed">
                 Bedtime is taking an hour again. What should we try tonight?
               </p>
@@ -64,7 +64,7 @@ export default function ProductExample() {
               <Sparkles className="h-4 w-4" />
             </div>
             <div className="flex-1 bg-sage/10 rounded-2xl rounded-tl-sm px-5 py-4 border border-sage/15">
-              <p className="text-[10px] uppercase tracking-widest font-bold text-sage mb-2">Cache</p>
+              <p className="hand-label text-xl text-moss mb-1">Cache</p>
               <p className="font-sans text-sm sm:text-base text-ink/85 leading-relaxed">
                 Maya has skipped quiet time this week, and Sam noted that moving bedtime 20 minutes earlier helped on Tuesday. Try the same shift tonight, and keep it the same whichever of you does bedtime, before you change anything else.
               </p>

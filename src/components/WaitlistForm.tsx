@@ -221,7 +221,7 @@ export default function WaitlistForm({
             {resolvedHeading && (
               <label
                 htmlFor={`${idPrefix}-email-input`}
-                className={`block text-[10px] uppercase tracking-widest font-bold mb-2 sm:mb-4 text-left ${isDarkTheme ? 'text-cream/60' : 'text-ink/50'}`}
+                className={`hand-label block mb-2 sm:mb-3 text-left ${isDarkTheme ? 'text-cream/70' : 'text-terracotta'}`}
               >
                 {resolvedHeading}
               </label>
