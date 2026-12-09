@@ -6,8 +6,10 @@ import App from './App.tsx';
 import './index.css';
 import { applyPageMeta } from './lib/seo';
 import { redactAnalyticsUrl } from './lib/analytics';
+import { initMetaPixel } from './lib/metaPixel';
 
 applyPageMeta();
+initMetaPixel();
 
 const sentryDsn = import.meta.env.VITE_SENTRY_DSN;
 if (sentryDsn) {

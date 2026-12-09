@@ -98,10 +98,32 @@ describe('WaitlistForm', () => {
     expect(captureException).not.toHaveBeenCalled();
   });
 
+  it('reports a new signup to the Meta pixel, but not a duplicate', async () => {
+    const user = userEvent.setup();
+    const fbq = vi.fn();
+    window.fbq = fbq as unknown as Window['fbq'];
+    insert.mockResolvedValueOnce({ error: null }).mockResolvedValueOnce({ error: { code: '23505' } });
+
+    const { unmount } = render(<WaitlistForm idPrefix="hero" />);
+    await user.type(screen.getByPlaceholderText('your@email.com'), 'parent@example.com');
+    await user.click(screen.getByRole('button', { name: /get early access/i }));
+    await screen.findByText('Skip question');
+    unmount();
+
+    render(<WaitlistForm idPrefix="hero" />);
+    await user.type(screen.getByPlaceholderText('your@email.com'), 'parent@example.com');
+    await user.click(screen.getByRole('button', { name: /get early access/i }));
+    await screen.findByText('We have you down.');
+
+    expect(fbq).toHaveBeenCalledTimes(1);
+    expect(fbq).toHaveBeenCalledWith('track', 'Lead', { content_name: 'waitlist' });
+    delete window.fbq;
+  });
+
   it('records campaign tags from the landing URL', async () => {
     const user = userEvent.setup();
     insert.mockResolvedValue({ error: null });
-    window.history.replaceState(null, '', '/?utm_source=threads&utm_medium=social&utm_campaign=carousel-1&fbclid=abc');
+    window.history.replaceState(null, '', '/?utm_source=threads&utm_medium=social&utm_campaign=carousel-1&utm_content=ad-a&fbclid=abc');
     render(<WaitlistForm idPrefix="hero" />);
 
     await user.type(screen.getByPlaceholderText('your@email.com'), 'parent@example.com');
@@ -113,7 +135,8 @@ describe('WaitlistForm', () => {
       referrer: null,
       utm_source: 'threads',
       utm_medium: 'social',
-      utm_campaign: 'carousel-1'
+      utm_campaign: 'carousel-1',
+      utm_content: 'ad-a'
     });
   });
 

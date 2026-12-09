@@ -1,6 +1,6 @@
 import type { BeforeSendEvent } from '@vercel/analytics/react';
 
-const KEPT_PARAMS = ['utm_source', 'utm_medium', 'utm_campaign'];
+const KEPT_PARAMS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'];
 
 // Magic-link sign-ins land on /app with auth codes in the query string or hash,
 // so analytics only ever sees the path plus campaign tags. Guide tokens are
