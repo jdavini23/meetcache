@@ -100,7 +100,7 @@ test('the full landing page has features, pricing, and FAQ reachable from the na
   await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/app');
 
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Pricing', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'One price per family, not per parent.' })).toBeInViewport();
+  await expect(page.getByRole('heading', { name: 'One price for your whole family.' })).toBeInViewport();
   await expect(page.getByText('$49', { exact: true })).toBeVisible();
   await page.getByRole('radio', { name: /monthly/i }).click();
   await expect(page.getByText('$5.99', { exact: true })).toBeVisible();

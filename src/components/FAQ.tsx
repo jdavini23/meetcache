@@ -18,7 +18,11 @@ export const FAQ_ITEMS: FaqItem[] = [
   },
   {
     question: 'What does my partner see?',
-    answer: "Your child's profile and the notes either of you saved. Your own conversations with Cache stay private unless you choose to share one."
+    answer: "Your partner joins from an email link and sees your child's profile and every note either of you saved. Your own conversations with Cache stay private unless you choose to share one."
+  },
+  {
+    question: 'Will Cache tell me how to parent?',
+    answer: "Cache starts with what you already do and what you've tried, then suggests a next step that fits. You decide what it saves, and you can edit or remove any note."
   },
   {
     question: 'Can a sitter or daycare use it?',
@@ -39,11 +43,11 @@ export const FAQ_ITEMS: FaqItem[] = [
   },
   {
     question: 'Does Cache replace our pediatrician?',
-    answer: "No. Cache offers general parenting guidance, not medical, mental-health, or emergency care. If something sounds urgent, it will point you to the right help, and you should always call your doctor or local emergency services when you're worried."
+    answer: "No. Cache offers general parenting guidance, not medical, mental-health, or emergency care. If something sounds urgent, Cache points you to the right help. When you're worried, call your doctor or local emergency services."
   },
   {
     question: 'How much does it cost, and when can I get in?',
-    answer: "There's a free plan, and a Family plan for $5.99 a month or $49 a year that covers both parents, with a 7-day free trial. We're inviting families from the waitlist in small groups as spots open."
+    answer: "The free plan includes 10 questions a day for each parent. The Family plan is $5.99 a month or $49 a year, covers both parents, and starts with a 7-day free trial. We're inviting families from the waitlist in small groups as spots open."
   }
 ];
 

@@ -17,14 +17,14 @@ const FREE_FEATURES = [
   'One shared profile for your child',
   'Invite your partner to the same family',
   'Saved notes Cache uses in every answer',
-  'A daily allowance of questions to Cache',
+  '10 questions to Cache a day for each parent',
   'Download or delete your data anytime'
 ];
 
 const FAMILY_FEATURES = [
   'Everything in Free',
-  'Unlimited questions to Cache',
-  'One plan covers both parents',
+  'Ask Cache as often as you need',
+  'Covers you and your partner',
   '7-day free trial, cancel anytime'
 ];
 
@@ -48,10 +48,10 @@ export default function Pricing({ onJoinClick }: PricingProps) {
         >
           <span className="text-[10px] font-bold uppercase tracking-widest text-sage">Pricing</span>
           <h2 id="pricing-heading" className="mt-5 font-serif text-3xl sm:text-4xl font-medium tracking-tight text-ink">
-            One price per family, not per parent.
+            One price for your whole family.
           </h2>
           <p className="mt-5 font-sans text-base text-ink/75 leading-relaxed">
-            Start free. Upgrade when Cache becomes part of your week, and your partner comes along on the same plan.
+            Start free. When Cache becomes part of your week, upgrade once and your partner is covered too.
           </p>
         </motion.div>
 
@@ -87,7 +87,7 @@ export default function Pricing({ onJoinClick }: PricingProps) {
             <p className="mt-2 text-sm text-ink/65">For trying Cache on the hard moments.</p>
             <p className="mt-6 flex items-baseline gap-1">
               <span className="font-serif text-5xl font-medium tracking-tight text-ink">$0</span>
-              <span className="text-sm text-ink/60">forever</span>
+              <span className="text-sm text-ink/60">per family</span>
             </p>
             <ul className="mt-8 flex-1 space-y-3">
               {FREE_FEATURES.map((feature) => (

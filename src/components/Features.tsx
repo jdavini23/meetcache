@@ -20,7 +20,7 @@ const FEATURES: Feature[] = [
     eyebrow: 'Ask Cache',
     icon: <MessageCircle className="h-4 w-4" />,
     title: 'Help in the moment, built on what already worked.',
-    body: "Type it the way you'd text a friend at 7pm. Cache answers with your child's routines and the things you've already tried, not an average toddler.",
+    body: "Type it the way you'd text a friend at 7pm. Cache answers from your child's routines and the things you've already tried.",
     points: [
       'Short, practical next steps you can use tonight',
       'Shows which saved notes it used, so you can see why',
@@ -34,10 +34,10 @@ const FEATURES: Feature[] = [
     eyebrow: 'Shared notes',
     icon: <Bookmark className="h-4 w-4" />,
     title: 'One picture of your child that you both keep.',
-    body: 'What helps, what sets them off, what makes it harder. Cache suggests notes from your chats, and only the ones you or your partner approve are saved.',
+    body: 'Cache keeps what helps, what sets your child off, and what makes it harder. It suggests notes from your chats and saves only the ones you or your partner approve.',
     points: [
-      'Organized by what helps, triggers, and routines',
-      'See who added each note, and edit or remove any of them',
+      'Shows who added each note',
+      'Edit or remove any note whenever you like',
       'Every answer draws on the same notes, whoever is asking'
     ],
     screenshot: '/screens/shared-notes.webp',
@@ -48,11 +48,10 @@ const FEATURES: Feature[] = [
     eyebrow: 'Parenting together',
     icon: <Users className="h-4 w-4" />,
     title: 'Bring your partner in with one email.',
-    body: "Your partner joins from a link, sees the same profile and notes, and gets the same next step at bedtime. Each of you keeps your own chats private.",
+    body: "Your partner joins from an email link and sees the same profile and notes. When it's their turn at bedtime, Cache gives them the same next step it would give you.",
     points: [
-      'One email invite, and they sign in from the link',
       'Notes either of you adds show up for both',
-      'Your own conversations stay yours unless you share one'
+      'Your own chats stay private unless you share one'
     ],
     screenshot: '/screens/partner-invite.webp',
     alt: "Nora's profile open to the Family tab, titled Parenting together, with a partner's email entered and a Send invite button."
