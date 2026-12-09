@@ -42,8 +42,8 @@ export default function HowItWorks() {
 
   return (
     <section 
-      id="how-it-works-section"
-      className="py-16 md:py-24 px-6 bg-cream relative border-b border-ink/10"
+      id="how-it-works"
+      className="scroll-mt-20 py-16 md:py-24 px-6 bg-cream relative border-b border-ink/10"
     >
       <div className="max-w-5xl mx-auto">
         <motion.div 

@@ -79,13 +79,24 @@ Standard sections have 80px vertical padding on mobile and 112px from the
 medium breakpoint upward.
 
 ```text
-Sticky navigation
-Hero: plant + early-access eyebrow + promise + email form
+Sticky navigation: wordmark, section links (md+), Sign in, waitlist CTA
+Hero: plant + eyebrow + promise + email form
+Why Cache: the blank-chat problem
 Product example: two-message conversation
-How it works: three-step sequence
+How it works (#how-it-works): three-step sequence
+Features (#features): three real app screenshots in phone frames
+Care guide, trust and safety
+Testimonials: hidden until real, permissioned quotes are added
+Founder note
+Pricing (#pricing): Free and Family, monthly/yearly toggle; CTAs focus the hero form
+FAQ (#faq): native <details> disclosure list
 Final CTA: dark conversion card + email form
-Footer
+Footer: wordmark, product links, sign in, privacy
 ```
+
+Every CTA on the page ends at the same waitlist form, so the funnel keeps one
+entry point while access is gated. Screenshots live in `public/screens/` and
+come from `marketing` demo captures with a made-up family.
 
 Keep the story in this order: demonstrate the product, explain the model,
 then make the final request.
