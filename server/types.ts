@@ -1,5 +1,6 @@
 import type { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import type { SafetyCategory } from '../src/lib/safety.js';
+import type { BillingConfig } from './billing.js';
 
 export type WaitlistAlertConfig = {
   secret?: string;
@@ -34,6 +35,8 @@ export type AppDependencies = {
   // is abandoned for the next attempt.
   firstResponseTimeoutSeconds?: number;
   waitlistAlert?: WaitlistAlertConfig;
+  // Stripe billing for Cache Plus. Absent means billing is off: no free cap, no paywall.
+  billing?: BillingConfig;
 };
 
 export type StoredMessage = {
@@ -79,4 +82,4 @@ export type ParsedCoachingResponse = {
 export type ConversationSummary = { summary: string; summarized_through: string };
 
 // The dependencies every route module receives, with createApp's defaults applied.
-export type AppContext = Required<Omit<AppDependencies, 'geminiFallbackModel'>> & Pick<AppDependencies, 'geminiFallbackModel'>;
+export type AppContext = Required<Omit<AppDependencies, 'geminiFallbackModel' | 'billing'>> & Pick<AppDependencies, 'geminiFallbackModel' | 'billing'>;

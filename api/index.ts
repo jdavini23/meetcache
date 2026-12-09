@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import { GoogleGenAI } from '@google/genai';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import * as Sentry from '@sentry/node';
-import { createApp, geminiThinkingLevelFromEnv, initServerSentry, waitlistAlertFromEnv } from '../server.js';
+import { billingFromEnv, createApp, geminiThinkingLevelFromEnv, initServerSentry, waitlistAlertFromEnv } from '../server.js';
 
 // Initialize before the rest of the app is built.
 const sentryEnabled = initServerSentry();
@@ -37,6 +37,7 @@ const app = createApp({
   generationTimeoutSeconds: positiveInteger(process.env.CHAT_GENERATION_TIMEOUT_SECONDS, 45),
   firstResponseTimeoutSeconds: positiveInteger(process.env.CHAT_FIRST_RESPONSE_TIMEOUT_SECONDS, 15),
   waitlistAlert: waitlistAlertFromEnv(),
+  billing: billingFromEnv(),
 });
 
 // Serverless instances can freeze as soon as the response ends, dropping queued

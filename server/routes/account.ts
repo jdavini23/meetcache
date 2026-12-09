@@ -1,5 +1,6 @@
 import type express from 'express';
 import * as Sentry from '@sentry/node';
+import { cancelBillingPaidBy } from '../billing.js';
 import { findHouseholdId } from '../household.js';
 import { guideColumns, serializeGuide } from './guides.js';
 import { getAuthenticatedUser, logEvent, sendError, uuidPattern } from '../http.js';
@@ -9,7 +10,7 @@ import { getAuthenticatedUser, logEvent, sendError, uuidPattern } from '../http.
 const clientProductEvents = ['app_session_started', 'memory_manager_opened', 'memory_use_disclosure_opened'] as const;
 import type { AppContext } from '../types.js';
 
-export function registerAccountRoutes(app: express.Express, { supabase }: AppContext) {
+export function registerAccountRoutes(app: express.Express, { supabase, billing }: AppContext) {
   app.post('/api/product-events', async (request, response) => {
     const eventName = request.body?.eventName;
     const subjectId = request.body?.subjectId;
@@ -92,6 +93,8 @@ export function registerAccountRoutes(app: express.Express, { supabase }: AppCon
     if (!authenticated) return;
 
     try {
+      // Stop charging the leaving parent's card before their account goes away.
+      if (billing) await cancelBillingPaidBy(supabase, billing.stripe, authenticated.user.id);
       const { error: revokeError } = await supabase.auth.admin.signOut(authenticated.token, 'global');
       if (revokeError) throw revokeError;
       const { error: deleteError } = await supabase.auth.admin.deleteUser(authenticated.user.id);

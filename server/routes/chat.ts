@@ -11,6 +11,7 @@ import {
 import { extractStreamingReply, formatServerSentEvent } from '../../src/lib/chatStream.js';
 import { buildCoachingPrompt, greetingResponse, isContextSummaryRequest, isSimpleGreeting, isStalePendingRequest, parseCoachingResponse, savedContextResponse } from '../coaching.js';
 import { chatFailureDetails, FirstResponseTimeoutError, isTransientGeminiError } from '../errors.js';
+import { findHouseholdBilling, isEntitled } from '../billing.js';
 import { findHouseholdId } from '../household.js';
 import { getAuthenticatedUser, logEvent, sendError, uuidPattern } from '../http.js';
 import { serializeMemoryUses } from '../memory.js';
@@ -38,6 +39,7 @@ export function registerChatRoutes(app: express.Express, context: AppContext) {
     staleRequestSeconds,
     generationTimeoutSeconds,
     firstResponseTimeoutSeconds,
+    billing,
   } = context;
   const refreshConversationSummary = (args: Parameters<typeof refreshSummary>[1]) => refreshSummary(context, args);
 
@@ -186,11 +188,25 @@ export function registerChatRoutes(app: express.Express, context: AppContext) {
       return response.status(429).json({ error: 'Cache needs a short break.' });
     }
 
+    // With billing on, free families get a smaller daily cap; Cache Plus keeps the
+    // cost ceiling. If the plan can't be read, the parent is not blocked.
+    let onFreePlan = false;
+    if (billing && householdId) {
+      try {
+        onFreePlan = !isEntitled(await findHouseholdBilling(supabase, householdId));
+      } catch (error) {
+        Sentry.captureException(error, { tags: { event: 'chat_plan_lookup_failed' } });
+      }
+    }
     const { data: dailyLimitAllowed, error: dailyLimitError } = await supabase.rpc('consume_daily_chat_quota', {
       p_user_id: userId,
-      p_max_requests: dailyLimitMax,
+      p_max_requests: onFreePlan ? Math.min(billing!.freeDailyLimit, dailyLimitMax) : dailyLimitMax,
     });
     if (dailyLimitError) throw dailyLimitError;
+    if (!dailyLimitAllowed && onFreePlan) {
+      logEvent('chat_free_limit_reached', response.locals.requestId);
+      return sendError(response, 429, `You’ve used today’s ${billing!.freeDailyLimit} free messages. Cache Plus gives both parents unlimited chat, or Cache will be ready again tomorrow.`, 'free_limit_reached');
+    }
     if (!dailyLimitAllowed) {
       response.setHeader('Retry-After', '3600');
       return response.status(429).json({ error: 'You’ve reached today’s message limit. Cache will be ready again tomorrow.' });
