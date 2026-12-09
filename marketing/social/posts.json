@@ -22,9 +22,9 @@
         { "type": "cta", "quote": "“I’m Joe, a dad of one with another on the way and no family nearby. I built Cache so my wife and I could work from the same plan.”", "title": "Early access is *opening now.*" }
       ],
       "captions": {
-        "tiktok": "my wife and I asking AI about our kid separately and getting two different answers 🫠 so I built one we share. early access for parents of kids 1–6 → meetcache.com\n\n#parentsoftiktok #toddlersoftiktok #dadsoftiktok #momtok #gentleparenting #parentingtips",
-        "instagram": "Every time my wife or I asked an AI for help with our daughter, we started from zero: her age, the bedtime fight, what we’d already tried. And we’d each get a different answer.\n\nSo I built Cache. It’s parenting guidance for kids 1–6 that remembers what works for your child, and you share it with your partner, so you both get the same next step. Nothing is saved without your OK, and your chats stay private to each of you.\n\nEarly access is opening now. Link in bio.\n\n#parenting #toddlerlife #dadlife #momlife #gentleparenting #parentingtips",
-        "pinned": "join the waitlist at meetcache.com 🧡 invites go out as spots open"
+        "tiktok": "My wife and I were asking AI about our daughter separately and getting two different answers. So I built one we share. Early access for parents of kids 1–6 at meetcache.com\n\n#parentsoftiktok #toddlersoftiktok #dadsoftiktok #coparenting #gentleparenting",
+        "instagram": "Every time my wife or I asked an AI for help with our daughter, we started from zero: her age, the bedtime fight, what we’d already tried. And we’d each get a different answer.\n\nSo I built Cache. It’s parenting guidance for kids 1–6 that remembers what works for your child, and you share it with your partner, so you both get the same next step. Nothing is saved without your OK, and your chats stay private to each of you.\n\nEarly access is opening now. Link in bio.\n\n#parenting #toddlerlife #dadlife #coparenting #gentleparenting",
+        "pinned": "Join the waitlist at meetcache.com. Invites go out as spots open."
       }
     },
     {
@@ -43,29 +43,39 @@
         { "type": "cta", "title": "Cache remembers *what worked*, so you both start there." }
       ],
       "captions": {
-        "tiktok": "the playground exit is the hardest part of the day 😮‍💨 5 things to try, save this one for the next park trip\n\n#toddlersoftiktok #parentsoftiktok #toddlermeltdown #gentleparenting #momtok #dadsoftiktok",
-        "instagram": "Leaving the playground can be the hardest five minutes of the day. Five things that help a lot of families:\n\n1. Give a heads-up before it’s time\n2. Make time visible with a timer\n3. Give them a job\n4. Offer a small choice\n5. Name the feeling\n\nEvery kid is different, so notice which one works for yours. Save this for the next park trip.\n\nI’m building Cache, parenting help that remembers what works for your kid and that you share with your partner. Early access link in bio.\n\n#toddlerlife #gentleparenting #parentingtips #toddlermom #dadlife",
-        "pinned": "which one works for your kid? 👇 (waitlist for Cache: meetcache.com)"
+        "tiktok": "Leaving the playground can be the hardest five minutes of the day. Five things to try. Save this for the next park trip.\n\n#toddlersoftiktok #parentsoftiktok #toddlermeltdown #gentleparenting #dadsoftiktok",
+        "instagram": "Leaving the playground can be the hardest five minutes of the day. Five things that help a lot of families:\n\n1. Give a heads-up before it’s time\n2. Make time visible with a timer\n3. Give them a job\n4. Offer a small choice\n5. Name the feeling\n\nEvery kid is different, so notice which one works for yours. Save this for the next park trip.\n\nI’m building Cache, parenting help that remembers what works for your kid and that you share with your partner. Early access link in bio.\n\n#toddlerlife #gentleparenting #parentingtips #dadlife",
+        "pinned": "Which one works for your kid? Cache waitlist: meetcache.com"
       }
     },
     {
-      "id": "03-five-things",
-      "title": "Tell AI these 5 things",
-      "kind": "Tips",
+      "id": "03-care-guide",
+      "title": "A care guide for the sitter",
+      "kind": "Cache",
       "suggestedDay": "Mon Dec 14",
       "slides": [
-        { "type": "cover", "theme": "dark", "eyebrow": "Save this", "title": "Tell AI these 5 things before you ask for *parenting help.*" },
-        { "type": "tip", "n": 1, "total": 5, "title": "Their age, in months", "body": "If they’re under 3, use months. A 20-month-old and a 34-month-old need very different ideas." },
-        { "type": "tip", "n": 2, "total": 5, "title": "What a normal day looks like", "body": "Wake-up, naps, meals, daycare, bedtime. Timing explains a lot." },
-        { "type": "tip", "n": 3, "total": 5, "title": "What happened right before", "body": "Hungry? Tired? Just got picked up? The trigger is often the key." },
-        { "type": "tip", "n": 4, "total": 5, "title": "What you’ve already tried", "body": "And how it went. Otherwise you get the same three suggestions again." },
-        { "type": "tip", "n": 5, "total": 5, "title": "What you want to feel easier", "body": "Fewer bedtime battles? Calmer drop-offs? Say the goal out loud." },
-        { "type": "cta", "title": "Or use one that *remembers* all five.", "body": "Cache keeps your child’s context between conversations, for you and your partner, so you explain once." }
+        { "type": "cover", "theme": "dark", "title": "Date night shouldn’t need a *manual.*", "bubbles": [
+          { "label": "Sitter · 7:42 pm", "text": "“Does she get a snack before bed?”" },
+          { "label": "Sitter · 7:55 pm", "text": "“Which book does she want?”" },
+          { "label": "Sitter · 8:10 pm", "text": "“She says you let her stay up.”" }
+        ] },
+        { "type": "statement", "theme": "light", "title": "Send a *care guide* instead.", "body": "One page with what works for your kid, made from what Cache already remembers. You choose what goes in." },
+        { "type": "list", "eyebrow": "What’s in it", "title": "Only what you *tick.*", "items": [
+          { "title": "What usually works", "body": "Routines, calming tricks, what makes it harder." },
+          { "title": "The basics, in your words", "body": "Emergency contacts, allergies, the doctor, house rules. You type these; Cache never fills them in." },
+          { "title": "Wording that fits them", "body": "Reword anything for the guide without changing what Cache remembers." }
+        ] },
+        { "type": "list", "eyebrow": "Easy for them", "title": "No app. *No account.*", "items": [
+          { "title": "Opens on any phone", "body": "Text them the link. They tap it and read." },
+          { "title": "You set how long it works", "body": "One evening, a week, or until you turn it off." },
+          { "title": "Turn it off anytime", "body": "The link stops showing the guide." }
+        ] },
+        { "type": "cta", "title": "Hand over what works, *without the manual.*" }
       ],
       "captions": {
-        "tiktok": "the answer you get is only as good as what you tell it. save this before your next 9pm “why won’t my toddler sleep” search 😅\n\n#parentsoftiktok #toddlersoftiktok #parentingtips #momtok #dadsoftiktok #aitips",
-        "instagram": "If you ask an AI for parenting help, these five details change the answer the most:\n\n1. Their age, in months if under 3\n2. What a normal day looks like\n3. What happened right before\n4. What you’ve already tried\n5. What you want to feel easier\n\nSave this for next time. Or, if you’d rather not type it all again, Cache remembers it for you and your partner. Early access link in bio.\n\n#parentingtips #toddlerlife #momlife #dadlife #parenting",
-        "pinned": "Cache remembers these for both of you: meetcache.com"
+        "tiktok": "Before date night: snacks, which book, the bedtime trick, who to call. Cache turns what already works for your kid into a one-page care guide you text to the sitter or grandparents. No app for them.\n\n#parentsoftiktok #toddlersoftiktok #datenight #babysitter #grandparents",
+        "instagram": "Handing your kid to a sitter or grandparents usually means a long text or a fridge note that goes stale.\n\nCache turns what already works for your child into a one-page care guide. You tick what goes in, add the basics like emergency contacts and allergies, and text the link. It opens on any phone, no app or account, and you choose whether it works for one evening, a week, or until you turn it off.\n\nEarly access link in bio.\n\n#parenting #toddlerlife #datenight #grandparents #babysitter",
+        "pinned": "Join the waitlist at meetcache.com. Invites go out as spots open."
       }
     },
     {
@@ -89,9 +99,9 @@
         { "type": "cta", "title": "Built by a parent who wanted *the same.*" }
       ],
       "captions": {
-        "tiktok": "you should ask this about any app you tell about your kid. here’s our answer 👇\n\n#parentsoftiktok #momtok #dadsoftiktok #privacy #parentingtips",
-        "instagram": "Before you tell any app about your kid, it’s fair to ask what it keeps.\n\nWith Cache: only what you approve. You can see, edit, or remove anything it remembers, download all your data, or delete your account. If you share Cache with your partner, you both see the saved memories, but your chats stay private. It won’t save diagnoses or medical details, and it won’t guess at labels.\n\nEarly access link in bio.\n\n#parenting #privacy #momlife #dadlife #parentingtips",
-        "pinned": "questions about privacy? ask here. waitlist: meetcache.com"
+        "tiktok": "Ask this about any app you tell about your kid. Here’s our answer.\n\n#parentsoftiktok #dadsoftiktok #privacy #parentingtips",
+        "instagram": "Before you tell any app about your kid, it’s fair to ask what it keeps.\n\nWith Cache: only what you approve. You can see, edit, or remove anything it remembers, download all your data, or delete your account. If you share Cache with your partner, you both see the saved memories, but your chats stay private. It won’t save diagnoses or medical details, and it won’t guess at labels.\n\nEarly access link in bio.\n\n#parenting #privacy #dadlife #parentingtips",
+        "pinned": "Questions about privacy? Ask here. Waitlist: meetcache.com"
       }
     },
     {
@@ -110,31 +120,29 @@
         { "type": "cta", "title": "Cache remembers *what helped*, whoever’s doing bedtime." }
       ],
       "captions": {
-        "tiktok": "bedtime turned into a 90 minute negotiation? 5 things to try before you change everything\n\n#toddlersleep #bedtimeroutine #toddlersoftiktok #parentsoftiktok #momtok #gentleparenting",
+        "tiktok": "Bedtime turned into a 90-minute negotiation? Five things to try before you change everything.\n\n#toddlersleep #bedtimeroutine #toddlersoftiktok #parentsoftiktok #gentleparenting",
         "instagram": "When bedtime turns into a battle, try these before changing everything:\n\n1. Same steps, same order\n2. Show the routine with a picture chart\n3. Watch for overtired: try 15 to 20 minutes earlier\n4. Offer choices inside the routine\n5. Keep the end connected\n\nThen notice which nights go well. If sleep worries keep going, check in with your pediatrician.\n\nCache remembers what helped, so whoever does bedtime tonight isn’t starting over. Early access link in bio.\n\n#bedtimeroutine #toddlersleep #parentingtips #toddlerlife #gentleparenting",
-        "pinned": "what’s your bedtime sticking point? 👇 (Cache waitlist: meetcache.com)"
+        "pinned": "What’s your bedtime sticking point? Cache waitlist: meetcache.com"
       }
     },
     {
-      "id": "06-what-worked",
-      "title": "Start a what-worked list",
+      "id": "06-same-page",
+      "title": "Two parents, one bedtime plan",
       "kind": "Tips",
       "suggestedDay": "Mon Dec 21",
       "slides": [
-        { "type": "cover", "theme": "light", "eyebrow": "Try this", "title": "Start a *“what worked”* list for your kid." },
-        { "type": "statement", "theme": "dark", "title": "You’ll *forget.*", "sub": "Everyone does.", "body": "Three weeks from now, you won’t remember which bedtime trick helped. Your partner may never have heard about it." },
-        { "type": "list", "eyebrow": "Keep it simple", "title": "Write down *three things.*", "items": [
-          { "title": "What happened", "body": "Meltdown leaving daycare." },
-          { "title": "What you tried", "body": "A snack in the car seat." },
-          { "title": "Did it help?", "body": "Yes. Calm by the first stoplight." }
-        ], "note": "Example entry" },
-        { "type": "statement", "theme": "light", "title": "Patterns show up *fast.*", "body": "“Always hungry at pickup” is something you can plan for." },
-        { "type": "cta", "title": "Cache keeps this list *for you both.*", "body": "And uses it when either of you asks for help." }
+        { "type": "cover", "theme": "light", "eyebrow": "Parenting together", "title": "You and your partner do bedtime *differently.*", "sub": "4 ways to get on the same page." },
+        { "type": "tip", "n": 1, "total": 4, "title": "Agree on one thing first", "body": "Not the whole routine. Pick the step that causes the most fights and settle that." },
+        { "type": "tip", "n": 2, "total": 4, "title": "Use the same words", "body": "“Two books, then lights out.” Kids notice when the script changes." },
+        { "type": "tip", "n": 3, "total": 4, "title": "Decide before, not during", "body": "Talk it through after the kids are asleep, not at 8pm in the hallway." },
+        { "type": "tip", "n": 4, "total": 4, "title": "Back each other up", "body": "If you’d do it differently, follow your partner’s call tonight and talk later." },
+        { "type": "statement", "theme": "dark", "title": "Then write it *down.*", "body": "A plan only works if you both remember it, including what helped last Tuesday." },
+        { "type": "cta", "title": "Cache keeps one plan *for both of you.*", "body": "Invite your partner with an email link. You both see what works." }
       ],
       "captions": {
-        "tiktok": "a tiny habit that makes parenting easier: a note on your phone 📝 three lines, every time something works\n\n#parentsoftiktok #toddlersoftiktok #parentingtips #momtok #dadsoftiktok",
-        "instagram": "A small habit that pays off: a “what worked” list for your kid. Every time something helps, write down what happened, what you tried, and whether it helped. Patterns show up faster than you’d think.\n\nCache keeps this list for you and your partner, and uses it when either of you asks for help. Early access link in bio.\n\n#parentingtips #toddlerlife #momlife #dadlife #parenting",
-        "pinned": "or let Cache keep the list for you both: meetcache.com"
+        "tiktok": "One parent gives in at bedtime, the other doesn’t, and the kid knows it. Four ways to get on the same page.\n\n#parentsoftiktok #coparenting #toddlersoftiktok #bedtimeroutine #dadsoftiktok",
+        "instagram": "One parent gives in at bedtime, the other doesn’t, and the kid notices. Four ways to get on the same page:\n\n1. Agree on one thing first\n2. Use the same words\n3. Decide before, not during\n4. Back each other up, then talk later\n\nThen write it down, so the plan survives a tired Tuesday.\n\nCache keeps one shared plan for you and your partner. Early access link in bio.\n\n#coparenting #bedtimeroutine #parentingtips #toddlerlife #dadlife",
+        "pinned": "How do you and your partner split bedtime? Cache waitlist: meetcache.com"
       }
     },
     {
@@ -154,9 +162,9 @@
         { "type": "cta", "title": "Want early access?" }
       ],
       "captions": {
-        "tiktok": "dad building a parenting app here 👋 what would you want it to remember about your kid? I’m reading every comment\n\n#dadsoftiktok #parentsoftiktok #buildinpublic #momtok #startup",
-        "instagram": "I’m Joe, a dad of one with another on the way and no family nearby. I’m building Cache: parenting help that remembers what works for your kid, shared with your partner, so you both work from the same plan.\n\nToday it can remember things like routines, what helps, what makes things harder, and how you like advice. What would you want it to remember? Tell me in the comments, I read every one.\n\nEarly access link in bio.\n\n#dadlife #buildinpublic #parenting #momlife #startup",
-        "pinned": "early access waitlist: meetcache.com"
+        "tiktok": "Dad building a parenting app here. What would you want it to remember about your kid? I’m reading every comment.\n\n#dadsoftiktok #parentsoftiktok #buildinpublic #coparenting",
+        "instagram": "I’m Joe, a dad of one with another on the way and no family nearby. I’m building Cache: parenting help that remembers what works for your kid, shared with your partner, so you both work from the same plan.\n\nToday it can remember things like routines, what helps, what makes things harder, and how you like advice. What would you want it to remember? Tell me in the comments, I read every one.\n\nEarly access link in bio.\n\n#dadlife #buildinpublic #parenting #coparenting",
+        "pinned": "Early access waitlist: meetcache.com"
       }
     }
   ]
