@@ -14,6 +14,9 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const outDir = join(here, 'out');
 const { domain, posts } = JSON.parse(readFileSync(join(here, 'posts.json'), 'utf8'));
+// The C. app icon sits beside the wordmark: ink tile on light slides, cream tile on dark ones.
+const svgUri = (file) => `data:image/svg+xml;base64,${readFileSync(join(here, '../../public', file)).toString('base64')}`;
+const brandIcon = { light: svgUri('logo-tile-dark.svg'), dark: svgUri('favicon.svg') };
 
 // TikTok keeps text clear of the top tabs, the right-hand action rail and the
 // caption/buttons along the bottom. Instagram only needs a comfortable margin.
@@ -34,7 +37,8 @@ const css = (f) => `
   .slide.dark { background:var(--ink); color:var(--cream); }
   .content { zoom:${f.zoom}; display:flex; flex-direction:column; flex:1; min-height:0; position:relative; }
   .bar { position:absolute; inset:${f.bar}; display:flex; justify-content:space-between; align-items:center; height:48px; }
-  .brand { font-family:Fraunces, Georgia, serif; font-size:36px; font-weight:500; }
+  .brand { font-family:Fraunces, Georgia, serif; font-size:36px; font-weight:500; display:flex; align-items:center; gap:14px; }
+  .brand img { width:48px; height:48px; display:block; }
   .brand i, em { color:var(--terracotta); }
   .dots { display:flex; gap:10px; }
   .dots span { width:12px; height:12px; border-radius:50%; background:rgba(43,38,34,.15); }
@@ -126,7 +130,7 @@ function postHtml(post, f) {
     const render = slideBody[s.type];
     if (!render) throw new Error(`${post.id}: unknown slide type "${s.type}"`);
     return `<section class="slide ${theme}" id="s${i + 1}">${blobs(theme, i)}
-      <div class="bar"><span class="brand">Cache<i>.</i></span><div class="dots">${Array.from({ length: total }, (_, k) => `<span class="${k === i ? 'on' : ''}"></span>`).join('')}</div></div>
+      <div class="bar"><span class="brand"><img src="${brandIcon[theme === 'dark' ? 'dark' : 'light']}" alt=""><span>Cache<i>.</i></span></span><div class="dots">${Array.from({ length: total }, (_, k) => `<span class="${k === i ? 'on' : ''}"></span>`).join('')}</div></div>
       <div class="content">${render(s)}</div></section>`;
   }).join('');
   return `<!doctype html><html><head><meta charset="utf-8">
