@@ -47,7 +47,7 @@ export const FAQ_ITEMS: FaqItem[] = [
   },
   {
     question: 'How much does it cost, and when can I get in?',
-    answer: "The free plan includes 10 questions a day for each parent. The Family plan is $5.99 a month or $49 a year, covers both parents, and starts with a 7-day free trial. We're inviting families from the waitlist in small groups as spots open."
+    answer: "Cache is in beta, and it's free. We don't ask for a card. After the beta, we plan to keep a free plan with 10 questions a day for each parent, and add a Family plan at $5.99 a month or $49 a year that covers both parents, with a 7-day free trial. We'll tell you before that happens. We're inviting families from the waitlist in small groups as spots open."
   }
 ];
 

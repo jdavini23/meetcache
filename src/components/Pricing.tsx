@@ -48,10 +48,10 @@ export default function Pricing({ onJoinClick }: PricingProps) {
         >
           <span className="hand-label hand-tilt text-moss">Pricing</span>
           <h2 id="pricing-heading" className="mt-5 font-serif text-3xl sm:text-4xl font-medium tracking-tight text-ink">
-            One price for your whole family.
+            Free while we're in beta.
           </h2>
           <p className="mt-5 font-sans text-base text-ink/75 leading-relaxed">
-            Start free. When Cache becomes part of your week, upgrade once and your partner is covered too.
+            Every family in the beta uses all of Cache for free, and we don't ask for a card. Below are the plans we plan to offer after the beta. We'll tell you well before anything changes, and nobody is charged without choosing a plan.
           </p>
         </motion.div>
 
@@ -83,7 +83,8 @@ export default function Pricing({ onJoinClick }: PricingProps) {
             transition={{ duration: 0.7 }}
             className="flex flex-col rounded-[32px] border border-ink/10 bg-white p-8 shadow-[0_10px_30px_-15px_rgba(43,38,34,0.1)]"
           >
-            <h3 className="font-serif text-2xl font-medium text-ink">Free</h3>
+            <p className="hand-label -rotate-2 text-moss">After the beta</p>
+            <h3 className="mt-1 font-serif text-2xl font-medium text-ink">Free</h3>
             <p className="mt-2 text-sm text-ink/65">For trying Cache on the hard moments.</p>
             <p className="mt-6 flex items-baseline gap-1">
               <span className="font-serif text-5xl font-medium tracking-tight text-ink">$0</span>
@@ -116,7 +117,10 @@ export default function Pricing({ onJoinClick }: PricingProps) {
           >
             <div className="pointer-events-none absolute -right-20 -top-20 h-56 w-56 rounded-full bg-terracotta/15 blur-3xl" aria-hidden="true" />
             <div className="relative flex items-center justify-between gap-3">
-              <h3 className="font-serif text-2xl font-medium">Family</h3>
+              <div>
+                <p className="hand-label -rotate-2 text-cream/70">After the beta</p>
+                <h3 className="mt-1 font-serif text-2xl font-medium">Family</h3>
+              </div>
               <span className="hand-label rotate-3 rounded-full bg-terracotta px-3 pb-1 pt-0.5 !text-xl text-white">For two parents</span>
             </div>
             <p className="relative mt-2 text-sm text-cream/70">For families who lean on Cache every week.</p>
@@ -147,7 +151,7 @@ export default function Pricing({ onJoinClick }: PricingProps) {
         </div>
 
         <p className="mt-6 text-center text-xs leading-relaxed text-ink/60">
-          Paid plans start when Cache opens beyond early access. Prices in USD.
+          Planned prices in USD, and they may change before the beta ends. During the beta there's nothing to pay.
         </p>
       </div>
     </section>

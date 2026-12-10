@@ -21,13 +21,14 @@ export default function Navbar({ onJoinClick }: NavbarProps) {
           id="nav-logo"
           href="#top"
           aria-label="Cache, back to top"
-          className="font-serif text-2xl font-bold tracking-tight text-ink select-none rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"
+          className="whitespace-nowrap font-serif text-2xl font-bold tracking-tight text-ink select-none rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"
           onClick={(event) => {
             event.preventDefault();
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
         >
           Cache<span className="text-terracotta">.</span>
+          <span className="hand-label ml-1.5 hidden sm:inline-block -rotate-6 rounded-full bg-sage/15 px-2 !text-base align-middle text-moss">beta</span>
         </a>
 
         <ul className="hidden md:flex items-center gap-7 font-sans text-sm text-ink/70">
@@ -47,14 +48,14 @@ export default function Navbar({ onJoinClick }: NavbarProps) {
           <a
             id="nav-sign-in"
             href="/app"
-            className="font-sans text-sm font-medium text-ink/70 rounded transition-colors duration-200 hover:text-terracotta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"
+            className="whitespace-nowrap font-sans text-sm font-medium text-ink/70 rounded transition-colors duration-200 hover:text-terracotta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta"
           >
             Sign in
           </a>
           <button
             id="nav-cta-button"
             onClick={onJoinClick}
-            className="font-sans text-sm font-medium border border-ink px-4 sm:px-5 py-2 rounded-full hover:bg-ink hover:text-cream transition-colors duration-200 cursor-pointer shadow-sm active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta focus-visible:ring-offset-2 focus-visible:ring-offset-cream"
+            className="whitespace-nowrap font-sans text-sm font-medium border border-ink px-4 sm:px-5 py-2 rounded-full hover:bg-ink hover:text-cream transition-colors duration-200 cursor-pointer shadow-sm active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-terracotta focus-visible:ring-offset-2 focus-visible:ring-offset-cream"
           >
             Join the waitlist
           </button>
