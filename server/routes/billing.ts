@@ -103,26 +103,25 @@ export function registerBillingRoutes(app: express.Express, { supabase, billing,
       const price = prices[interval];
       if (!price) throw new Error(`Stripe price ${interval} is not set up.`);
 
-      // One Stripe customer per family. The idempotency key keeps two partners who
-      // click at once from creating two customers.
+      // One Stripe customer per family; the payer is recorded once a checkout
+      // completes. The idempotency key keeps two partners who click at once from
+      // creating two customers.
       if (!row) {
         const customer = await stripe.customers.create({
           email: user.email ?? undefined,
           metadata: { household_id: householdId, user_id: user.id },
         }, { idempotencyKey: `cache-household-customer-${householdId}` });
         const { error: insertError } = await supabase.from('household_billing')
-          .upsert({ household_id: householdId, stripe_customer_id: customer.id, billing_user_id: user.id }, { onConflict: 'household_id', ignoreDuplicates: true });
+          .upsert({ household_id: householdId, stripe_customer_id: customer.id }, { onConflict: 'household_id', ignoreDuplicates: true });
         if (insertError) throw insertError;
         row = await findHouseholdBilling(supabase, householdId);
         if (!row) throw new Error('The billing row was not saved.');
       }
-      // Whoever checks out pays, so receipts go to them.
-      if (row.billing_user_id !== user.id) {
-        if (user.email) await stripe.customers.update(row.stripe_customer_id, { email: user.email, metadata: { user_id: user.id } });
-        const { error: payerError } = await supabase.from('household_billing')
-          .update({ billing_user_id: user.id, updated_at: new Date().toISOString() }).eq('household_id', householdId);
-        if (payerError) throw payerError;
-      }
+      // Only one checkout per family can be open: an older one (another tab, or the
+      // partner's) is expired so both can't complete. Sync cancels any duplicate
+      // that slips through.
+      const { data: openSessions } = await stripe.checkout.sessions.list({ customer: row.stripe_customer_id, status: 'open', limit: 10 });
+      for (const openSession of openSessions) await stripe.checkout.sessions.expire(openSession.id);
 
       const base = billingReturnBase(request.header('origin'), waitlistAlert.appUrl);
       const subscriptionData: Stripe.Checkout.SessionCreateParams.SubscriptionData = {

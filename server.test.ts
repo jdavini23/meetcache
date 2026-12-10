@@ -2213,8 +2213,16 @@ describe('Cache Plus billing', () => {
         { id: 'price_month', lookup_key: 'cache_family_monthly', unit_amount: 599, currency: 'usd' },
         { id: 'price_year', lookup_key: 'cache_family_yearly', unit_amount: 4900, currency: 'usd' },
       ] }) },
-      customers: { create: vi.fn().mockResolvedValue({ id: 'cus_new' }), update: vi.fn().mockResolvedValue({}) },
-      checkout: { sessions: { create: vi.fn().mockResolvedValue({ url: 'https://checkout.stripe.com/c/pay/cs_test' }) } },
+      customers: {
+        create: vi.fn().mockResolvedValue({ id: 'cus_new' }),
+        update: vi.fn().mockResolvedValue({}),
+        retrieve: vi.fn().mockResolvedValue({ id: 'cus_123', email: 'old@example.com' }),
+      },
+      checkout: { sessions: {
+        create: vi.fn().mockResolvedValue({ url: 'https://checkout.stripe.com/c/pay/cs_test' }),
+        list: vi.fn().mockResolvedValue({ data: [] }),
+        expire: vi.fn().mockResolvedValue({}),
+      } },
       billingPortal: { sessions: { create: vi.fn().mockResolvedValue({ url: 'https://billing.stripe.com/p/session' }) } },
       subscriptions: {
         list: vi.fn().mockResolvedValue({ data: [subscription()] }),
@@ -2230,7 +2238,11 @@ describe('Cache Plus billing', () => {
     const supabase = {
       auth: {
         getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-1', email: 'parent@example.com' } }, error: null }),
-        admin: { signOut: vi.fn().mockResolvedValue({ error: null }), deleteUser: vi.fn().mockResolvedValue({ error: null }) },
+        admin: {
+          signOut: vi.fn().mockResolvedValue({ error: null }),
+          deleteUser: vi.fn().mockResolvedValue({ error: null }),
+          getUserById: vi.fn().mockResolvedValue({ data: { user: { email: 'payer@example.com' } }, error: null }),
+        },
       },
       from: vi.fn((table: string) => {
         if (table === 'household_members' && !tables.household_members?.length) return mockQuery({ data: householdMembership, error: null });
@@ -2323,7 +2335,7 @@ describe('Cache Plus billing', () => {
       { idempotencyKey: 'cache-household-customer-household-1' },
     );
     expect(upsert.upsert).toHaveBeenCalledWith(
-      { household_id: 'household-1', stripe_customer_id: 'cus_new', billing_user_id: 'user-1' },
+      { household_id: 'household-1', stripe_customer_id: 'cus_new' },
       { onConflict: 'household_id', ignoreDuplicates: true },
     );
     expect(stripe.checkout.sessions.create).toHaveBeenCalledWith(expect.objectContaining({
@@ -2344,6 +2356,60 @@ describe('Cache Plus billing', () => {
     const params = stripe.checkout.sessions.create.mock.calls[0][0];
     expect(params.subscription_data.trial_period_days).toBeUndefined();
     expect(stripe.customers.create).not.toHaveBeenCalled();
+  });
+
+  it('expires an open checkout so a family can only complete one', async () => {
+    const stripe = fakeStripe();
+    stripe.checkout.sessions.list.mockResolvedValue({ data: [{ id: 'cs_old' }] });
+    const { app } = billingApp({ household_billing: [mockQuery({ data: billingRow({ status: null, had_trial: false }), error: null })] }, stripe);
+    const response = await request(app).post('/api/billing/checkout').set('Authorization', 'Bearer token').send({ interval: 'month' });
+    expect(response.status).toBe(200);
+    expect(stripe.checkout.sessions.list).toHaveBeenCalledWith({ customer: 'cus_123', status: 'open', limit: 10 });
+    expect(stripe.checkout.sessions.expire).toHaveBeenCalledWith('cs_old');
+    expect(stripe.customers.update).not.toHaveBeenCalled();
+  });
+
+  it('keeps one subscription per family and records who completed checkout as the payer', async () => {
+    const payerId = '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b';
+    const stripe = fakeStripe();
+    stripe.subscriptions.list.mockResolvedValue({ data: [
+      subscription({ id: 'sub_dup', created: 1765300500, metadata: { user_id: 'f8b67515-5e62-4a65-b7c7-69b7d7c1b471' } }),
+      subscription({ id: 'sub_123', created: 1765300000, metadata: { user_id: payerId } }),
+    ] });
+    const update = mockQuery({ data: billingRow(), error: null });
+    const { app } = billingApp({ household_billing: [mockQuery({ data: billingRow(), error: null }), update] }, stripe);
+    const response = await request(app).post('/api/billing/sync').set('Authorization', 'Bearer token');
+    expect(response.status).toBe(200);
+    expect(stripe.subscriptions.cancel).toHaveBeenCalledTimes(1);
+    expect(stripe.subscriptions.cancel).toHaveBeenCalledWith('sub_dup');
+    expect(update.update).toHaveBeenCalledWith(expect.objectContaining({ stripe_subscription_id: 'sub_123', billing_user_id: payerId }));
+    expect(stripe.customers.update).toHaveBeenCalledWith('cus_123', { email: 'payer@example.com' });
+  });
+
+  it('does not cancel billing when a repeated invite accept replaced nothing', async () => {
+    const { app, stripe, supabase } = billingApp({
+      household_members: [mockQuery({ data: householdMembership, error: null }), mockQuery({ data: householdMembership, error: null })],
+      household_billing: [mockQuery({ data: billingRow(), error: null })],
+    });
+    supabase.rpc.mockResolvedValue({ data: { household_id: 'household-1' }, error: null });
+    const response = await request(app).post('/api/household/accept').set('Authorization', 'Bearer token')
+      .send({ token: 'a'.repeat(43), replaceOwnFamily: true });
+    expect(response.status).toBe(200);
+    expect(stripe.subscriptions.list).not.toHaveBeenCalled();
+    expect(stripe.subscriptions.cancel).not.toHaveBeenCalled();
+  });
+
+  it('cancels the old family’s plan when joining a partner replaced it', async () => {
+    const { app, stripe, supabase } = billingApp({
+      household_members: [mockQuery({ data: householdMembership, error: null }), mockQuery({ data: { household_id: 'household-2' }, error: null })],
+      household_billing: [mockQuery({ data: billingRow(), error: null })],
+    });
+    supabase.rpc.mockResolvedValue({ data: { household_id: 'household-2' }, error: null });
+    stripe.subscriptions.list.mockResolvedValue({ data: [subscription({ status: 'active' })] });
+    const response = await request(app).post('/api/household/accept').set('Authorization', 'Bearer token')
+      .send({ token: 'a'.repeat(43), replaceOwnFamily: true });
+    expect(response.status).toBe(200);
+    expect(stripe.subscriptions.cancel).toHaveBeenCalledWith('sub_123');
   });
 
   it('does not sell Plus twice to the same family', async () => {

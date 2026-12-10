@@ -1,4 +1,6 @@
+import * as Sentry from '@sentry/node';
 import Stripe from 'stripe';
+import { uuidPattern } from './http.js';
 import { positiveInteger } from './config.js';
 
 // The Family plan is one subscription per family: one parent pays, both parents get it.
@@ -88,17 +90,38 @@ export function billingFieldsFromSubscription(subscription: Stripe.Subscription 
 
 // Re-reads the customer's subscriptions from Stripe and mirrors the current one.
 // Webhooks and the checkout return both call this, so event order never matters.
+// A family has one plan: if two checkouts both completed, the newer duplicate is
+// cancelled here. The payer is the parent who completed the kept subscription's
+// checkout (its metadata.user_id), never whoever opened checkout last.
 export async function syncCustomerBilling(supabase: any, stripe: Stripe, customerId: string) {
   const { data: subscriptions } = await stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 20 });
-  const current = pickSubscription(subscriptions);
+  const live = subscriptions.filter((subscription) => ENTITLED_STATUSES.has(subscription.status))
+    .sort((a, b) => a.created - b.created);
+  for (const duplicate of live.slice(1)) {
+    await stripe.subscriptions.cancel(duplicate.id);
+    // A duplicate past its trial may already have charged; flag it for a refund.
+    Sentry.captureMessage('billing_duplicate_subscription_cancelled', { level: 'warning', tags: { event: 'billing_duplicate_subscription_cancelled' }, extra: { subscriptionId: duplicate.id, status: duplicate.status } });
+  }
+  const current = live[0] ?? pickSubscription(subscriptions);
   const fields = billingFieldsFromSubscription(current);
   const hadTrial = subscriptions.some((subscription) => !!subscription.trial_start);
   const update: Record<string, unknown> = { ...fields, updated_at: new Date().toISOString() };
   // Never clear had_trial once set.
   if (hadTrial) update.had_trial = true;
+  const payerId = current?.metadata?.user_id;
+  if (payerId && uuidPattern.test(payerId)) update.billing_user_id = payerId;
   const { data, error } = await supabase.from('household_billing').update(update)
     .eq('stripe_customer_id', customerId).select().maybeSingle();
   if (error) throw error;
+  // Receipts go to the parent who pays.
+  if (data && update.billing_user_id) {
+    const payer = await supabase.auth.admin.getUserById(payerId).catch(() => null);
+    const email: string | undefined = payer?.data?.user?.email;
+    if (email) {
+      const customer = await stripe.customers.retrieve(customerId);
+      if (!('deleted' in customer && customer.deleted) && (customer as Stripe.Customer).email !== email) await stripe.customers.update(customerId, { email });
+    }
+  }
   return data as HouseholdBillingRow | null;
 }
 

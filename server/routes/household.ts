@@ -167,7 +167,10 @@ export function registerHouseholdRoutes(app: express.Express, { supabase, waitli
         return sendError(response, status, message, code);
       }
       if (error) throw error;
-      if (billing && replacedBilling) {
+      // A repeated accept succeeds without replacing anything, so only cancel when
+      // the parent really moved to a different family.
+      const joinedHouseholdId = replacedBilling ? await findHouseholdId(supabase, authenticated.user.id) : null;
+      if (billing && replacedBilling && joinedHouseholdId !== replacedBilling.household_id) {
         // The billing row went with the old household, so cancel from Stripe directly.
         await cancelCustomerSubscriptions(billing.stripe, replacedBilling.stripe_customer_id).catch((billingError) => {
           Sentry.captureException(billingError, { tags: { event: 'billing_cancel_on_join_failed' } });
