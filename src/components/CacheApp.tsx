@@ -13,6 +13,7 @@ import { UsedNotesDisclosure, UsedNotesMargin } from './chat/UsedNotes';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { parseServerSentEvents } from '../lib/chatStream';
 import FamilyPanel, { type InviteResult } from './FamilyPanel';
+import PlanPanel from './PlanPanel';
 import GuidesPanel from './GuidesPanel';
 import MemoryManager from './MemoryManager';
 import WaitlistForm from './WaitlistForm';
@@ -117,7 +118,7 @@ const CHAT_POLL_INTERVAL_MS = 1_000;
 const CHAT_ATTEMPT_TIMEOUT_MS = 10_000;
 const CHAT_REQUEST_TIMEOUT_MS = 95_000;
 
-type ChatResponseBody = { parentMessage?: Message; message?: Message; error?: string; status?: string; requestId?: string };
+type ChatResponseBody = { parentMessage?: Message; message?: Message; error?: string; code?: string; status?: string; requestId?: string };
 
 type ChatStreamOutcome =
   | { type: 'done'; body: ChatResponseBody }
@@ -156,11 +157,13 @@ async function readChatStream(stream: ReadableStream<Uint8Array>, onDelta: (text
 
 class ChatRequestError extends Error {
   requestId?: string;
+  code?: string;
 
-  constructor(message: string, requestId?: string) {
+  constructor(message: string, requestId?: string, code?: string) {
     super(message);
     this.name = 'ChatRequestError';
     this.requestId = requestId;
+    this.code = code;
   }
 }
 
@@ -502,6 +505,21 @@ function clearPartnerInvite() {
   try { window.localStorage.removeItem(PARTNER_INVITE_STORAGE_KEY); } catch { /* storage unavailable */ }
 }
 
+// Stripe Checkout and the billing portal send the parent back to /app?billing=<result>.
+// The result is read once and removed from the address bar.
+export function captureBillingReturn() {
+  try {
+    const url = new URL(window.location.href);
+    const result = url.searchParams.get('billing');
+    if (!result) return null;
+    url.searchParams.delete('billing');
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+    return result === 'success' || result === 'portal' || result === 'cancelled' ? result : null;
+  } catch {
+    return null;
+  }
+}
+
 export function isInviteOnlyError(error: { status?: number; message?: string }) {
   return error.status === 403 || /invite-only/i.test(error.message ?? '');
 }
@@ -526,6 +544,8 @@ export default function CacheApp() {
   });
   const [notice, setNotice] = useState('');
   const [pendingInvite] = useState(() => capturePartnerInvite());
+  const [billingReturn, setBillingReturn] = useState(() => captureBillingReturn());
+  const [upgradeOffered, setUpgradeOffered] = useState(false);
   const [household, setHousehold] = useState<Household | null>(null);
   const [householdLoading, setHouseholdLoading] = useState(false);
   const [householdError, setHouseholdError] = useState('');
@@ -577,6 +597,7 @@ export default function CacheApp() {
   const closeContext = useCallback(() => setContextOpen(false), []);
   const closeAccount = useCallback(() => {
     setAccountOpen(false);
+    setBillingReturn(null);
     setDeleteConfirmation('');
     setAccountNotice(null);
   }, []);
@@ -846,6 +867,14 @@ export default function CacheApp() {
     setAppState('ready');
   };
 
+  // Back from Stripe: open Account so the parent sees their plan refresh.
+  useEffect(() => {
+    if (!billingReturn || appState !== 'ready') return;
+    if (billingReturn === 'success') setFamilyNotice({ tone: 'success', message: 'Welcome to the Family plan. Both of you now have unlimited chat.' });
+    if (billingReturn !== 'cancelled') setAccountOpen(true);
+    if (billingReturn === 'cancelled') setBillingReturn(null);
+  }, [billingReturn, appState]);
+
   useEffect(() => {
     if (!resumeChatRequest || !session || appState !== 'ready') return;
     setResumeChatRequest(null);
@@ -1015,6 +1044,9 @@ export default function CacheApp() {
         await wait(CHAT_POLL_INTERVAL_MS, stopSignal);
         continue;
       }
+      if (response.status === 429 && body.code === 'free_limit_reached') {
+        throw new ChatRequestError(body.error ?? 'You’ve used today’s free messages.', undefined, body.code);
+      }
       if (response.status === 429) {
         const retryAfter = Number(response.headers.get('Retry-After'));
         const serverMessage = body.error ?? 'Cache needs a short pause.';
@@ -1117,7 +1149,7 @@ export default function CacheApp() {
     const stopController = new AbortController();
     stopControllerRef.current = stopController;
     sendLock.current = true;
-    setSending(true); setNotice(''); setFailedChatRequest(null);
+    setSending(true); setNotice(''); setFailedChatRequest(null); setUpgradeOffered(false);
     if (showOptimisticMessage) {
       setMessages((current) => [...current, {
         id: pendingMessageId,
@@ -1153,6 +1185,14 @@ export default function CacheApp() {
         }
         setFailedChatRequest({ content, clientRequestId });
         setNotice('Cache couldn’t stop that reply. Tap Try again to see it. Your message won’t be sent twice.');
+        return false;
+      }
+      if (error instanceof ChatRequestError && error.code === 'free_limit_reached') {
+        // The message didn't go through, so it goes back into the composer for later.
+        setMessages((current) => current.filter((message) => message.id !== pendingMessageId));
+        setDraft((current) => current.trim() ? current : content);
+        setUpgradeOffered(true);
+        setNotice(error.message);
         return false;
       }
       setFailedChatRequest({ content, clientRequestId });
@@ -1366,7 +1406,7 @@ export default function CacheApp() {
           <div className="mx-auto w-full max-w-[680px] xl:max-w-[924px]">
             <div className="max-w-[680px]">
               {hasUnreadMessages && <button type="button" onClick={scrollToLatestMessage} className="mx-auto mb-3 flex min-h-9 w-fit items-center gap-1.5 rounded-full bg-moss px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clay">Jump to latest <ChevronUp className="size-3 rotate-180" /></button>}
-              {notice && <div className="mb-3 flex items-start justify-between gap-3 rounded-xl border border-red-700/15 bg-red-50 px-3 py-2.5 text-sm text-red-800" role="alert"><span className="whitespace-pre-line">{notice}</span>{failedChatRequest && <button type="button" onClick={() => void sendChatMessage(failedChatRequest.content, failedChatRequest.clientRequestId, false)} className="shrink-0 font-semibold underline underline-offset-2">Try again</button>}</div>}
+              {notice && <div className="mb-3 flex items-start justify-between gap-3 rounded-xl border border-red-700/15 bg-red-50 px-3 py-2.5 text-sm text-red-800" role="alert"><span className="whitespace-pre-line">{notice}</span>{failedChatRequest && <button type="button" onClick={() => void sendChatMessage(failedChatRequest.content, failedChatRequest.clientRequestId, false)} className="shrink-0 font-semibold underline underline-offset-2">Try again</button>}{upgradeOffered && <button type="button" onClick={() => setAccountOpen(true)} className="shrink-0 font-semibold underline underline-offset-2">See the Family plan</button>}</div>}
               <ChatComposer value={draft} placeholder={hasMessages ? 'Reply to Cache' : 'What happened?'} sending={sending} stopping={stopping} coarsePointer={coarsePointer} inputRef={messageInputRef} onChange={setDraft} onSubmit={submitDraft} onStop={stopReply} />
             </div>
           </div>
@@ -1398,7 +1438,7 @@ export default function CacheApp() {
         <p className="mt-3 text-sm leading-relaxed text-ink/70">You already set up {profile?.nickname ?? 'a child profile'} on your own. Joining replaces that profile, its saved memories, and your chat with your partner’s. You can download your data from Account first.</p>
         <div className="mt-6 flex flex-wrap gap-3"><button type="button" autoFocus onClick={() => void joinPartnerFamily()} className="app-button">Join and replace mine</button><button type="button" onClick={keepOwnFamily} className="rounded-xl px-4 py-3 text-sm font-semibold text-ink/70 hover:bg-ink/5 hover:text-ink">Keep mine</button></div>
       </section></div>}
-      {accountOpen && <div className="fixed inset-0 z-40 overflow-y-auto bg-ink/35 p-4" role="presentation"><section ref={accountDialogRef} className="app-card mx-auto my-8 max-w-xl" role="dialog" aria-modal="true" aria-labelledby="account-dialog-title"><div className="flex items-start justify-between gap-4"><div><p className="app-eyebrow">Account settings</p><h2 id="account-dialog-title" className="mt-2 font-serif text-3xl">Your Cache data</h2></div><button ref={accountCloseButtonRef} type="button" onClick={closeAccount} className="rounded-lg p-2 text-ink/60 hover:bg-ink/5 hover:text-ink" aria-label="Close account settings"><X className="size-5" /></button></div><div className="mt-6">{accountNotice && <div role={accountNotice.tone === 'error' ? 'alert' : 'status'} className={accountNotice.tone === 'error' ? 'context-error-summary mb-4' : 'mb-4 flex items-start gap-3 rounded-2xl border border-sage/25 bg-sage/10 p-4 text-sm text-ink'}>{accountNotice.tone === 'error' && <AlertCircle className="mt-0.5 size-4 shrink-0" />}<span>{accountNotice.message}</span></div>}<AccountPanel exporting={exporting} deleting={deleting} deleteConfirmation={deleteConfirmation} onExport={() => void downloadData()} onDeleteConfirmationChange={setDeleteConfirmation} onDelete={() => void deleteAccount()} /></div></section></div>}
+      {accountOpen && <div className="fixed inset-0 z-40 overflow-y-auto bg-ink/35 p-4" role="presentation"><section ref={accountDialogRef} className="app-card mx-auto my-8 max-w-xl" role="dialog" aria-modal="true" aria-labelledby="account-dialog-title"><div className="flex items-start justify-between gap-4"><div><p className="app-eyebrow">Account settings</p><h2 id="account-dialog-title" className="mt-2 font-serif text-3xl">Your Cache data</h2></div><button ref={accountCloseButtonRef} type="button" onClick={closeAccount} className="rounded-lg p-2 text-ink/60 hover:bg-ink/5 hover:text-ink" aria-label="Close account settings"><X className="size-5" /></button></div><div className="mt-6">{accountNotice && <div role={accountNotice.tone === 'error' ? 'alert' : 'status'} className={accountNotice.tone === 'error' ? 'context-error-summary mb-4' : 'mb-4 flex items-start gap-3 rounded-2xl border border-sage/25 bg-sage/10 p-4 text-sm text-ink'}>{accountNotice.tone === 'error' && <AlertCircle className="mt-0.5 size-4 shrink-0" />}<span>{accountNotice.message}</span></div>}{session && <PlanPanel accessToken={session.access_token} returnedFromCheckout={billingReturn === 'success' || billingReturn === 'portal'} />}<AccountPanel exporting={exporting} deleting={deleting} deleteConfirmation={deleteConfirmation} onExport={() => void downloadData()} onDeleteConfirmationChange={setDeleteConfirmation} onDelete={() => void deleteAccount()} /></div></section></div>}
     </main>
   );
 }

@@ -6,7 +6,9 @@ import { createClient } from '@supabase/supabase-js';
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import { geminiThinkingLevelFromEnv, initServerSentry, positiveInteger, required, waitlistAlertFromEnv } from './server/config.js';
 import { logEvent } from './server/http.js';
+import { billingFromEnv } from './server/billing.js';
 import { registerAccountRoutes } from './server/routes/account.js';
+import { registerBillingRoutes } from './server/routes/billing.js';
 import { registerChatRoutes } from './server/routes/chat.js';
 import { registerGuidesRoutes } from './server/routes/guides.js';
 import { registerHealthRoutes } from './server/routes/health.js';
@@ -18,6 +20,8 @@ import type { AppDependencies } from './server/types.js';
 // Public surface used by the Vercel function (api/index.ts) and the tests.
 export { geminiThinkingLevelFromEnv, initServerSentry, waitlistAlertFromEnv } from './server/config.js';
 export { partnerInviteEmail, waitlistAlertEmail, waitlistInviteEmail } from './server/email.js';
+export { billingFromEnv } from './server/billing.js';
+export { billingReturnBase } from './server/routes/billing.js';
 export { FirstResponseTimeoutError, isTransientGeminiError } from './server/errors.js';
 export { parseMemorySuggestions } from './server/memory.js';
 export { parseGuideInput } from './server/routes/guides.js';
@@ -41,6 +45,7 @@ export function createApp({
   generationTimeoutSeconds = 45,
   firstResponseTimeoutSeconds = 15,
   waitlistAlert = {},
+  billing,
 }: AppDependencies) {
   const context = {
     supabase,
@@ -56,6 +61,7 @@ export function createApp({
     generationTimeoutSeconds,
     firstResponseTimeoutSeconds,
     waitlistAlert,
+    billing,
   };
   const app = express();
   app.use((_request, response, next) => {
@@ -64,6 +70,8 @@ export function createApp({
     response.setHeader('X-Request-ID', requestId);
     next();
   });
+  // Stripe signs the exact bytes it sends, so its webhook gets the raw body.
+  app.use('/api/webhooks/stripe', express.raw({ type: '*/*', limit: '1mb' }));
   // A care guide can carry up to 60 reworded items, so it gets a larger body limit.
   app.use('/api/guides', express.json({ limit: '256kb' }));
   app.use(express.json({ limit: '20kb' }));
@@ -73,6 +81,7 @@ export function createApp({
   registerMemoriesRoutes(app, context);
   registerAccountRoutes(app, context);
   registerHouseholdRoutes(app, context);
+  registerBillingRoutes(app, context);
   registerGuidesRoutes(app, context);
   registerChatRoutes(app, context);
 
@@ -110,6 +119,7 @@ function startServer() {
     generationTimeoutSeconds,
     firstResponseTimeoutSeconds,
     waitlistAlert: waitlistAlertFromEnv(),
+    billing: billingFromEnv(),
   });
   const port = Number(process.env.PORT ?? 3000);
 

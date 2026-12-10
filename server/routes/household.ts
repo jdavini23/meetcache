@@ -1,5 +1,6 @@
 import type express from 'express';
 import * as Sentry from '@sentry/node';
+import { cancelCustomerSubscriptions, findHouseholdBilling, stopRenewalIfPayerLeft } from '../billing.js';
 import { partnerInviteEmail } from '../email.js';
 import { createInviteToken, emailPattern, findHouseholdId, hashInviteToken, inviteTokenPattern } from '../household.js';
 import { getAuthenticatedUser, logEvent, sendError, uuidPattern } from '../http.js';
@@ -18,7 +19,7 @@ function databaseErrorCode(error: { message?: string } | null | undefined, codes
   return codes.find((code) => error?.message?.includes(code));
 }
 
-export function registerHouseholdRoutes(app: express.Express, { supabase, waitlistAlert }: AppContext) {
+export function registerHouseholdRoutes(app: express.Express, { supabase, waitlistAlert, billing }: AppContext) {
   app.get('/api/household', async (request, response) => {
     const authenticated = await getAuthenticatedUser(request, response, supabase);
     if (!authenticated) return;
@@ -150,6 +151,10 @@ export function registerHouseholdRoutes(app: express.Express, { supabase, waitli
     if (!authenticated) return;
 
     try {
+      // Joining replaces a family this parent set up alone. If they pay for Plus
+      // there, that subscription is cancelled once the old family is gone.
+      const ownHouseholdId = billing && replaceOwnFamily ? await findHouseholdId(supabase, authenticated.user.id) : null;
+      const replacedBilling = ownHouseholdId ? await findHouseholdBilling(supabase, ownHouseholdId) : null;
       const { data, error } = await supabase.rpc('accept_household_invite', {
         p_user_id: authenticated.user.id,
         p_email: authenticated.user.email ?? '',
@@ -162,6 +167,15 @@ export function registerHouseholdRoutes(app: express.Express, { supabase, waitli
         return sendError(response, status, message, code);
       }
       if (error) throw error;
+      // A repeated accept succeeds without replacing anything, so only cancel when
+      // the parent really moved to a different family.
+      const joinedHouseholdId = replacedBilling ? await findHouseholdId(supabase, authenticated.user.id) : null;
+      if (billing && replacedBilling && joinedHouseholdId !== replacedBilling.household_id) {
+        // The billing row went with the old household, so cancel from Stripe directly.
+        await cancelCustomerSubscriptions(billing.stripe, replacedBilling.stripe_customer_id).catch((billingError) => {
+          Sentry.captureException(billingError, { tags: { event: 'billing_cancel_on_join_failed' } });
+        });
+      }
       logEvent('partner_invite_accepted', response.locals.requestId);
       return response.status(200).json({ result: data });
     } catch (error) {
@@ -178,9 +192,15 @@ export function registerHouseholdRoutes(app: express.Express, { supabase, waitli
     if (!authenticated) return;
 
     try {
+      const householdId = billing ? await findHouseholdId(supabase, authenticated.user.id) : null;
       const { error } = await supabase.rpc('remove_household_member', { p_user_id: authenticated.user.id, p_member_id: memberId });
       if (databaseErrorCode(error, ['member_not_found'])) return sendError(response, 404, 'That family member was not found.');
       if (error) throw error;
+      if (billing && householdId) {
+        await stopRenewalIfPayerLeft(supabase, billing.stripe, householdId, memberId).catch((billingError) => {
+          Sentry.captureException(billingError, { tags: { event: 'billing_stop_on_leave_failed' } });
+        });
+      }
       logEvent('partner_removed', response.locals.requestId);
       return response.status(204).send();
     } catch (error) {

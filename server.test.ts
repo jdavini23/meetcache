@@ -25,7 +25,11 @@ import {
   waitlistAlertFromEnv,
   waitlistInviteEmail,
   partnerInviteEmail,
+  billingFromEnv,
+  billingReturnBase,
 } from './server';
+import Stripe from 'stripe';
+import { resetPriceCacheForTests } from './server/billing';
 import { hashInviteToken } from './server/household';
 
 const dependencies = (getUser = vi.fn()) => ({
@@ -2172,5 +2176,334 @@ describe('care guides', () => {
       expect(response.headers['retry-after']).toBe('3600');
       expect(rpc).not.toHaveBeenCalledWith('open_care_guide', expect.anything());
     });
+  });
+});
+
+describe('Cache Plus billing', () => {
+  const webhookSecret = 'whsec_test_secret';
+  const realStripe = new Stripe('sk_test_fake');
+  const subscription = (overrides: Record<string, unknown> = {}) => ({
+    id: 'sub_123',
+    status: 'trialing',
+    created: 1765300000,
+    trial_start: 1765300000,
+    trial_end: 1765904800,
+    cancel_at_period_end: false,
+    cancel_at: null,
+    items: { data: [{ current_period_end: 1765904800, price: { recurring: { interval: 'month' } } }] },
+    ...overrides,
+  });
+  const billingRow = (overrides: Record<string, unknown> = {}) => ({
+    household_id: 'household-1',
+    stripe_customer_id: 'cus_123',
+    billing_user_id: 'user-1',
+    stripe_subscription_id: 'sub_123',
+    status: 'active',
+    billing_interval: 'month',
+    trial_ends_at: null,
+    current_period_ends_at: '2027-01-09T00:00:00.000Z',
+    cancel_at_period_end: false,
+    had_trial: true,
+    ...overrides,
+  });
+
+  function fakeStripe() {
+    return {
+      prices: { list: vi.fn().mockResolvedValue({ data: [
+        { id: 'price_month', lookup_key: 'cache_family_monthly', unit_amount: 599, currency: 'usd' },
+        { id: 'price_year', lookup_key: 'cache_family_yearly', unit_amount: 4900, currency: 'usd' },
+      ] }) },
+      customers: {
+        create: vi.fn().mockResolvedValue({ id: 'cus_new' }),
+        update: vi.fn().mockResolvedValue({}),
+        retrieve: vi.fn().mockResolvedValue({ id: 'cus_123', email: 'old@example.com' }),
+      },
+      checkout: { sessions: {
+        create: vi.fn().mockResolvedValue({ url: 'https://checkout.stripe.com/c/pay/cs_test' }),
+        list: vi.fn().mockResolvedValue({ data: [] }),
+        expire: vi.fn().mockResolvedValue({}),
+      } },
+      billingPortal: { sessions: { create: vi.fn().mockResolvedValue({ url: 'https://billing.stripe.com/p/session' }) } },
+      subscriptions: {
+        list: vi.fn().mockResolvedValue({ data: [subscription()] }),
+        cancel: vi.fn().mockResolvedValue({}),
+        update: vi.fn().mockResolvedValue({}),
+      },
+      webhooks: realStripe.webhooks,
+    };
+  }
+
+  function billingApp(tables: Record<string, ReturnType<typeof mockQuery>[]>, stripe = fakeStripe()) {
+    resetPriceCacheForTests();
+    const supabase = {
+      auth: {
+        getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-1', email: 'parent@example.com' } }, error: null }),
+        admin: {
+          signOut: vi.fn().mockResolvedValue({ error: null }),
+          deleteUser: vi.fn().mockResolvedValue({ error: null }),
+          getUserById: vi.fn().mockResolvedValue({ data: { user: { email: 'payer@example.com' } }, error: null }),
+        },
+      },
+      from: vi.fn((table: string) => {
+        if (table === 'household_members' && !tables.household_members?.length) return mockQuery({ data: householdMembership, error: null });
+        const query = tables[table]?.shift();
+        if (!query) throw new Error(`Unexpected query on ${table}`);
+        return query;
+      }),
+      rpc: vi.fn().mockResolvedValue({ data: true, error: null }),
+    };
+    const app = createApp({
+      supabase,
+      gemini: {},
+      geminiModel: 'test-model',
+      billing: { stripe: stripe as never, webhookSecret, freeDailyLimit: 10, trialDays: 7 },
+    } as never);
+    return { app, supabase, stripe };
+  }
+
+  it('turns on only with a Stripe key and webhook secret, and refuses live keys', () => {
+    expect(billingFromEnv({})).toBeUndefined();
+    expect(billingFromEnv({ STRIPE_SECRET_KEY: 'sk_test_abc' })).toBeUndefined();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    expect(billingFromEnv({ STRIPE_SECRET_KEY: 'sk_live_abc', STRIPE_WEBHOOK_SECRET: 'whsec_x' })).toBeUndefined();
+    warn.mockRestore();
+    expect(billingFromEnv({ STRIPE_SECRET_KEY: 'sk_live_abc', STRIPE_WEBHOOK_SECRET: 'whsec_x', STRIPE_ALLOW_LIVE: 'true' })).toBeDefined();
+    const config = billingFromEnv({ STRIPE_SECRET_KEY: 'sk_test_abc', STRIPE_WEBHOOK_SECRET: 'whsec_x', CHAT_FREE_DAILY_LIMIT: '5' });
+    expect(config).toMatchObject({ webhookSecret: 'whsec_x', freeDailyLimit: 5, trialDays: 7 });
+  });
+
+  it('returns parents to the site they checked out from, never an unknown one', () => {
+    expect(billingReturnBase('https://www.meetcache.com', 'https://www.meetcache.com')).toBe('https://www.meetcache.com');
+    expect(billingReturnBase('https://meetcache-git-claude-x-funprojects.vercel.app', undefined)).toBe('https://meetcache-git-claude-x-funprojects.vercel.app');
+    expect(billingReturnBase('http://localhost:3000', undefined)).toBe('http://localhost:3000');
+    expect(billingReturnBase('https://evil.example', 'https://www.meetcache.com/')).toBe('https://www.meetcache.com');
+    expect(billingReturnBase(undefined, undefined)).toBe('https://www.meetcache.com');
+  });
+
+  it('reports billing as off when Stripe is not configured', async () => {
+    const app = createApp({ ...dependencies(vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } }, error: null })) } as never);
+    const response = await request(app).get('/api/billing').set('Authorization', 'Bearer token');
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ enabled: false });
+  });
+
+  it('shows a free family its cap, usage and prices', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const { app } = billingApp({
+      household_billing: [mockQuery({ data: null, error: null })],
+      chat_daily_quotas: [mockQuery({ data: { quota_date: today, request_count: 4 }, error: null })],
+    });
+    const response = await request(app).get('/api/billing').set('Authorization', 'Bearer token');
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      enabled: true,
+      plan: 'free',
+      freeDailyLimit: 10,
+      messagesUsedToday: 4,
+      trialAvailable: true,
+      trialDays: 7,
+      prices: { month: { amount: 599, currency: 'usd' }, year: { amount: 4900, currency: 'usd' } },
+    });
+  });
+
+  it('shows the partner who does not pay that the family has Plus', async () => {
+    const { app } = billingApp({
+      household_billing: [mockQuery({ data: billingRow({ billing_user_id: 'user-2' }), error: null })],
+      chat_daily_quotas: [mockQuery({ data: null, error: null })],
+    });
+    const response = await request(app).get('/api/billing').set('Authorization', 'Bearer token');
+    expect(response.body).toMatchObject({ plan: 'plus', paidByMe: false, canManage: false, interval: 'month' });
+  });
+
+  it('starts checkout with a family customer and a one-time trial', async () => {
+    const upsert = mockQuery({ data: null, error: null });
+    const { app, stripe } = billingApp({
+      household_billing: [
+        mockQuery({ data: null, error: null }),
+        upsert,
+        mockQuery({ data: billingRow({ stripe_customer_id: 'cus_new', stripe_subscription_id: null, status: null, had_trial: false }), error: null }),
+      ],
+    });
+    const response = await request(app).post('/api/billing/checkout')
+      .set('Authorization', 'Bearer token')
+      .set('Origin', 'https://www.meetcache.com')
+      .send({ interval: 'year' });
+    expect(response.status).toBe(200);
+    expect(response.body.url).toBe('https://checkout.stripe.com/c/pay/cs_test');
+    expect(stripe.customers.create).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'parent@example.com', metadata: { household_id: 'household-1', user_id: 'user-1' } }),
+      { idempotencyKey: 'cache-household-customer-household-1' },
+    );
+    expect(upsert.upsert).toHaveBeenCalledWith(
+      { household_id: 'household-1', stripe_customer_id: 'cus_new' },
+      { onConflict: 'household_id', ignoreDuplicates: true },
+    );
+    expect(stripe.checkout.sessions.create).toHaveBeenCalledWith(expect.objectContaining({
+      mode: 'subscription',
+      customer: 'cus_new',
+      line_items: [{ price: 'price_year', quantity: 1 }],
+      subscription_data: expect.objectContaining({ trial_period_days: 7 }),
+      success_url: 'https://www.meetcache.com/app?billing=success',
+    }));
+  });
+
+  it('skips the trial for a family that already had one', async () => {
+    const { app, stripe } = billingApp({
+      household_billing: [mockQuery({ data: billingRow({ status: 'canceled' }), error: null })],
+    });
+    const response = await request(app).post('/api/billing/checkout').set('Authorization', 'Bearer token').send({ interval: 'month' });
+    expect(response.status).toBe(200);
+    const params = stripe.checkout.sessions.create.mock.calls[0][0];
+    expect(params.subscription_data.trial_period_days).toBeUndefined();
+    expect(stripe.customers.create).not.toHaveBeenCalled();
+  });
+
+  it('expires an open checkout so a family can only complete one', async () => {
+    const stripe = fakeStripe();
+    stripe.checkout.sessions.list.mockResolvedValue({ data: [{ id: 'cs_old' }] });
+    const { app } = billingApp({ household_billing: [mockQuery({ data: billingRow({ status: null, had_trial: false }), error: null })] }, stripe);
+    const response = await request(app).post('/api/billing/checkout').set('Authorization', 'Bearer token').send({ interval: 'month' });
+    expect(response.status).toBe(200);
+    expect(stripe.checkout.sessions.list).toHaveBeenCalledWith({ customer: 'cus_123', status: 'open', limit: 10 });
+    expect(stripe.checkout.sessions.expire).toHaveBeenCalledWith('cs_old');
+    expect(stripe.customers.update).not.toHaveBeenCalled();
+  });
+
+  it('keeps one subscription per family and records who completed checkout as the payer', async () => {
+    const payerId = '6f1c2a3b-4d5e-4f60-8a7b-9c0d1e2f3a4b';
+    const stripe = fakeStripe();
+    stripe.subscriptions.list.mockResolvedValue({ data: [
+      subscription({ id: 'sub_dup', created: 1765300500, metadata: { user_id: 'f8b67515-5e62-4a65-b7c7-69b7d7c1b471' } }),
+      subscription({ id: 'sub_123', created: 1765300000, metadata: { user_id: payerId } }),
+    ] });
+    const update = mockQuery({ data: billingRow(), error: null });
+    const { app } = billingApp({ household_billing: [mockQuery({ data: billingRow(), error: null }), update] }, stripe);
+    const response = await request(app).post('/api/billing/sync').set('Authorization', 'Bearer token');
+    expect(response.status).toBe(200);
+    expect(stripe.subscriptions.cancel).toHaveBeenCalledTimes(1);
+    expect(stripe.subscriptions.cancel).toHaveBeenCalledWith('sub_dup');
+    expect(update.update).toHaveBeenCalledWith(expect.objectContaining({ stripe_subscription_id: 'sub_123', billing_user_id: payerId }));
+    expect(stripe.customers.update).toHaveBeenCalledWith('cus_123', { email: 'payer@example.com' });
+  });
+
+  it('does not cancel billing when a repeated invite accept replaced nothing', async () => {
+    const { app, stripe, supabase } = billingApp({
+      household_members: [mockQuery({ data: householdMembership, error: null }), mockQuery({ data: householdMembership, error: null })],
+      household_billing: [mockQuery({ data: billingRow(), error: null })],
+    });
+    supabase.rpc.mockResolvedValue({ data: { household_id: 'household-1' }, error: null });
+    const response = await request(app).post('/api/household/accept').set('Authorization', 'Bearer token')
+      .send({ token: 'a'.repeat(43), replaceOwnFamily: true });
+    expect(response.status).toBe(200);
+    expect(stripe.subscriptions.list).not.toHaveBeenCalled();
+    expect(stripe.subscriptions.cancel).not.toHaveBeenCalled();
+  });
+
+  it('cancels the old family’s plan when joining a partner replaced it', async () => {
+    const { app, stripe, supabase } = billingApp({
+      household_members: [mockQuery({ data: householdMembership, error: null }), mockQuery({ data: { household_id: 'household-2' }, error: null })],
+      household_billing: [mockQuery({ data: billingRow(), error: null })],
+    });
+    supabase.rpc.mockResolvedValue({ data: { household_id: 'household-2' }, error: null });
+    stripe.subscriptions.list.mockResolvedValue({ data: [subscription({ status: 'active' })] });
+    const response = await request(app).post('/api/household/accept').set('Authorization', 'Bearer token')
+      .send({ token: 'a'.repeat(43), replaceOwnFamily: true });
+    expect(response.status).toBe(200);
+    expect(stripe.subscriptions.cancel).toHaveBeenCalledWith('sub_123');
+  });
+
+  it('does not sell Plus twice to the same family', async () => {
+    const { app, stripe } = billingApp({
+      household_billing: [mockQuery({ data: billingRow({ billing_user_id: 'user-2' }), error: null })],
+    });
+    const response = await request(app).post('/api/billing/checkout').set('Authorization', 'Bearer token').send({ interval: 'month' });
+    expect(response.status).toBe(409);
+    expect(response.body.code).toBe('already_subscribed');
+    expect(stripe.checkout.sessions.create).not.toHaveBeenCalled();
+  });
+
+  it('lets only the paying parent open the billing portal', async () => {
+    const { app, stripe } = billingApp({
+      household_billing: [mockQuery({ data: billingRow({ billing_user_id: 'user-2' }), error: null })],
+    });
+    const response = await request(app).post('/api/billing/portal').set('Authorization', 'Bearer token');
+    expect(response.status).toBe(403);
+    expect(stripe.billingPortal.sessions.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects a Stripe event without a valid signature', async () => {
+    const { app, stripe } = billingApp({});
+    const response = await request(app).post('/api/webhooks/stripe')
+      .set('Stripe-Signature', 't=1,v1=bad')
+      .set('Content-Type', 'application/json')
+      .send(JSON.stringify({ id: 'evt_1', type: 'customer.subscription.updated', data: { object: { customer: 'cus_123' } } }));
+    expect(response.status).toBe(400);
+    expect(stripe.subscriptions.list).not.toHaveBeenCalled();
+  });
+
+  it('mirrors the customer’s subscription when Stripe sends a signed event', async () => {
+    const update = mockQuery({ data: billingRow({ status: 'trialing' }), error: null });
+    const { app, stripe } = billingApp({ household_billing: [update] });
+    const payload = JSON.stringify({ id: 'evt_1', object: 'event', type: 'customer.subscription.created', data: { object: { id: 'sub_123', customer: 'cus_123' } } });
+    const signature = realStripe.webhooks.generateTestHeaderString({ payload, secret: webhookSecret });
+    const response = await request(app).post('/api/webhooks/stripe')
+      .set('Stripe-Signature', signature)
+      .set('Content-Type', 'application/json')
+      .send(payload);
+    expect(response.status).toBe(200);
+    expect(stripe.subscriptions.list).toHaveBeenCalledWith({ customer: 'cus_123', status: 'all', limit: 20 });
+    expect(update.update).toHaveBeenCalledWith(expect.objectContaining({
+      stripe_subscription_id: 'sub_123',
+      status: 'trialing',
+      billing_interval: 'month',
+      trial_ends_at: new Date(1765904800 * 1000).toISOString(),
+      had_trial: true,
+    }));
+    expect(update.eq).toHaveBeenCalledWith('stripe_customer_id', 'cus_123');
+  });
+
+  it('caps a free family at the free daily limit with an upgrade code', async () => {
+    const { app, supabase } = billingApp({
+      child_profiles: [mockQuery({ data: profile, error: null })],
+      conversations: [mockQuery({ data: conversation, error: null })],
+      messages: [mockQuery({ data: null, error: null })],
+      household_billing: [mockQuery({ data: null, error: null })],
+    });
+    supabase.rpc
+      .mockResolvedValueOnce({ data: true, error: null })
+      .mockResolvedValueOnce({ data: false, error: null });
+    const response = await request(app).post('/api/chat').set('Authorization', 'Bearer token')
+      .send({ message: parentMessage.content, clientRequestId: parentMessage.client_request_id });
+    expect(response.status).toBe(429);
+    expect(response.body.code).toBe('free_limit_reached');
+    expect(supabase.rpc).toHaveBeenCalledWith('consume_daily_chat_quota', { p_user_id: 'user-1', p_max_requests: 10 });
+  });
+
+  it('gives a Plus family the full daily ceiling', async () => {
+    const { app, supabase } = billingApp({
+      child_profiles: [mockQuery({ data: profile, error: null })],
+      conversations: [mockQuery({ data: conversation, error: null })],
+      messages: [mockQuery({ data: null, error: null })],
+      household_billing: [mockQuery({ data: billingRow(), error: null })],
+    });
+    supabase.rpc
+      .mockResolvedValueOnce({ data: true, error: null })
+      .mockResolvedValueOnce({ data: false, error: null });
+    const response = await request(app).post('/api/chat').set('Authorization', 'Bearer token')
+      .send({ message: parentMessage.content, clientRequestId: parentMessage.client_request_id });
+    expect(response.status).toBe(429);
+    expect(response.body.code).toBeUndefined();
+    expect(supabase.rpc).toHaveBeenCalledWith('consume_daily_chat_quota', { p_user_id: 'user-1', p_max_requests: 100 });
+  });
+
+  it('cancels the subscription a parent pays for when they delete their account', async () => {
+    const { app, stripe } = billingApp({
+      household_billing: [mockQuery({ data: [{ stripe_customer_id: 'cus_123' }], error: null })],
+    });
+    stripe.subscriptions.list.mockResolvedValue({ data: [subscription({ status: 'active' }), subscription({ id: 'sub_old', status: 'canceled' })] });
+    const response = await request(app).delete('/api/account').set('Authorization', 'Bearer token');
+    expect(response.status).toBe(204);
+    expect(stripe.subscriptions.cancel).toHaveBeenCalledTimes(1);
+    expect(stripe.subscriptions.cancel).toHaveBeenCalledWith('sub_123');
   });
 });
