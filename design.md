@@ -52,6 +52,13 @@ meaningful highlights; it should not become a general-purpose decoration color.
   provide emphasis.
 - **Interface and body:** Inter, sans-serif. Use it for supporting copy, form
   controls, labels, and buttons.
+- **Landing page:** the public page wraps itself in `.landing-type`, which swaps
+  the sans for Bricolage Grotesque and turns on Fraunces' `SOFT` and `WONK`
+  axes for rounder, livelier headings. The product (`/app`) keeps Inter.
+- **Handwritten accent:** Caveat, via `.hand-label` (plus `.hand-tilt` for a
+  slight rotation). Use it for section eyebrows, pill badges, chat speaker
+  labels and short margin notes beside screenshots. Never for body copy,
+  buttons, prices, or anything a parent has to read twice.
 - **Hero heading:** 42px on small screens, 48px at `sm`, and 64px at `md`;
   tight tracking and approximately 1.1 line height.
 - **Section heading:** 30–36px, depending on viewport.
@@ -79,13 +86,24 @@ Standard sections have 80px vertical padding on mobile and 112px from the
 medium breakpoint upward.
 
 ```text
-Sticky navigation
-Hero: plant + early-access eyebrow + promise + email form
+Sticky navigation: wordmark, section links (md+), Sign in, waitlist CTA
+Hero: plant + eyebrow + promise + email form
+Why Cache: the blank-chat problem
 Product example: two-message conversation
-How it works: three-step sequence
+How it works (#how-it-works): three-step sequence
+Features (#features): three real app screenshots in phone frames
+Care guide, trust and safety
+Testimonials: hidden until real, permissioned quotes are added
+Founder note
+Pricing (#pricing): Free and Family, monthly/yearly toggle; CTAs focus the hero form
+FAQ (#faq): native <details> disclosure list
 Final CTA: dark conversion card + email form
-Footer
+Footer: wordmark, product links, sign in, privacy
 ```
+
+Every CTA on the page ends at the same waitlist form, so the funnel keeps one
+entry point while access is gated. Screenshots live in `public/screens/` and
+are demo captures of the real app with a made-up family (Nora).
 
 Keep the story in this order: demonstrate the product, explain the model,
 then make the final request.
