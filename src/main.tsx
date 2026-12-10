@@ -6,7 +6,7 @@ import { SpeedInsights } from '@vercel/speed-insights/react';
 import App from './App.tsx';
 import './index.css';
 import { applyPageMeta } from './lib/seo';
-import { redactAnalyticsUrl } from './lib/analytics';
+import { redactAnalyticsUrl, redactErrorReportUrl } from './lib/analytics';
 
 applyPageMeta();
 
@@ -21,15 +21,16 @@ if (sentryDsn) {
         event.request.data = undefined;
         event.request.headers = {};
         event.request.cookies = undefined;
+        event.request.query_string = undefined;
+        if (event.request.url) event.request.url = redactErrorReportUrl(event.request.url);
       }
       event.user = undefined;
-      if (event.request?.url) event.request.url = event.request.url.replace(/\/g\/[^/?#]+/, '/g/[token]');
       return event;
     },
     beforeBreadcrumb(breadcrumb) {
       if (breadcrumb.category === 'navigation' && breadcrumb.data) {
         for (const key of ['from', 'to']) {
-          if (typeof breadcrumb.data[key] === 'string') breadcrumb.data[key] = breadcrumb.data[key].replace(/\/g\/[^/?#]+/, '/g/[token]');
+          if (typeof breadcrumb.data[key] === 'string') breadcrumb.data[key] = redactErrorReportUrl(breadcrumb.data[key]);
         }
       }
       return breadcrumb.category === 'xhr' || breadcrumb.category === 'fetch' ? null : breadcrumb;
@@ -41,6 +42,6 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
     <Analytics beforeSend={redactAnalyticsUrl} />
-    <SpeedInsights />
+    <SpeedInsights beforeSend={(event) => ({ ...event, url: redactAnalyticsUrl({ type: 'pageview', url: event.url }).url })} />
   </StrictMode>,
 );
