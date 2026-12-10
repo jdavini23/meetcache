@@ -90,3 +90,27 @@ test('a care guide link opens without signing in and stays out of search', async
   await expect(page.getByText('Peanuts')).toBeVisible();
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
 });
+
+test('the full landing page has features, pricing, and FAQ reachable from the nav', async ({ page }) => {
+  await page.goto('/');
+
+  for (const name of ['How it works', 'Features', 'Pricing', 'FAQ']) {
+    await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/app');
+
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Pricing', exact: true }).click();
+  await expect(page.getByRole('heading', { name: "Free while we're in beta." })).toBeInViewport();
+  await expect(page.getByText('$49', { exact: true })).toBeVisible();
+  await page.getByRole('radio', { name: /monthly/i }).click();
+  await expect(page.getByText('$5.99', { exact: true })).toBeVisible();
+
+  await expect(page.getByRole('img', { name: /Cache chat: a parent writes/ })).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: 'Bring your partner in with one email.' })).toBeVisible();
+
+  await page.getByText('Does Cache replace our pediatrician?').click();
+  await expect(page.getByText(/not medical, mental-health, or emergency care\. If something sounds urgent/)).toBeVisible();
+
+  await page.locator('#pricing-family-cta').click();
+  await expect(page.locator('#hero-email-input')).toBeFocused({ timeout: 2000 });
+});

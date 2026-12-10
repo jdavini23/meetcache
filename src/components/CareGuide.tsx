@@ -31,7 +31,7 @@ export default function CareGuide() {
         className="max-w-5xl mx-auto grid gap-8 md:grid-cols-[1.1fr_1fr] md:items-center"
       >
         <div>
-          <span className="text-[10px] font-bold uppercase tracking-widest text-terracotta">
+          <span className="hand-label hand-tilt text-terracotta">
             When someone else has your kid
           </span>
           <h2

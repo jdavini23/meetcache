@@ -1,9 +1,12 @@
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..900;1,9..144,300..900&family=Inter:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Caveat:wght@400..700&family=Bricolage+Grotesque:opsz,wght@12..96,300..800&family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,300..900,0..100,0..1;1,9..144,300..900,0..100,0..1&family=Inter:wght@300;400;500;600;700&display=swap');
 @import "tailwindcss";
 
 @theme {
   --font-serif: "Fraunces", serif;
   --font-sans: "Inter", sans-serif;
+  /* Public landing page only; the product keeps Inter for long reading. */
+  --font-display-sans: "Bricolage Grotesque", "Inter", sans-serif;
+  --font-hand: "Caveat", "Bricolage Grotesque", cursive;
   
   --color-cream: #faf6f0;
   --color-ink: #2b2622;
@@ -28,6 +31,15 @@
 }
 
 @layer components {
+  /* Landing page type: a friendlier grotesque for body copy, and Fraunces
+     with its soft, wonky optical axes turned up for headings. */
+  .landing-type { --font-sans: var(--font-display-sans); font-family: var(--font-display-sans); }
+  .landing-type .font-serif { font-variation-settings: "SOFT" 100, "WONK" 1; }
+  /* Handwritten accent for section labels, badges and margin notes. Keep it to
+     short phrases; never body copy, buttons or anything a parent has to read twice. */
+  .hand-label { font-family: var(--font-hand); font-weight: 600; font-size: 1.5rem; line-height: 1.1; letter-spacing: 0; text-transform: none; }
+  .hand-tilt { display: inline-block; transform: rotate(-2deg); }
+
   .app-shell { @apply min-h-screen bg-cream text-ink; }
   .app-card { @apply rounded-[28px] bg-white border border-ink/10 p-6 md:p-8 shadow-[0_10px_30px_-15px_rgba(43,38,34,0.12)]; }
   .app-input { @apply w-full rounded-xl bg-cream border border-ink/10 px-4 py-3 text-base pointer-fine:text-sm text-ink outline-none transition focus:border-transparent focus:ring-2 focus:ring-terracotta; }

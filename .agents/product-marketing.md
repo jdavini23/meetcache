@@ -11,7 +11,7 @@
 **What it does:** Parents tell Cache about their child once (routines, temperament, what has and hasn't worked) and ask it for help when a hard moment comes up; every answer builds on that history. Both parents share one family: the same child profile, the same memories, the same answers, so they stop parenting from two different playbooks. When someone else watches the child (a sitter, daycare, a friend during a hospital stay, grandparents who visit), Cache turns what the parents approved into a care guide they can text over.
 **Product category:** Parenting app / AI parenting coach today. Searchers look for "toddler sleep help", "parenting app", "babysitter instructions", "care notes for grandparents". **[Positioning decision, see Differentiation]**
 **Product type:** Consumer web app (mobile-first, no install), passwordless email sign-in.
-**Business model:** Free during early access. Pricing not decided yet; don't mention price in copy.
+**Business model:** Free during early access. Planned pricing (landing page PR #55, billing PR #56): Free plan with 10 questions a day per parent; Family plan $5.99/month or $49/year per family, covering both parents, 7-day free trial.
 
 ## Target Audience
 **Target customers:** Two-parent households with a child ages 1–6, in the US **[assumption]**, especially those without family nearby who do most of the care themselves. Families with regular outside caregivers are the extension, not the starting point.
@@ -138,5 +138,6 @@ B2C. The two parents are the core users; the second parent joining is the first 
 
 ## Changelog
 *Newest first. One line per revision: what changed and why.*
+- v3 (2026-12-09) — Recorded planned pricing now that the landing page shows it and billing is being built.
 - v2 (2026-12-06) — Repositioned the lead from outside caregivers to both parents working together, after Joe's answers; added founder story, set pricing as undecided, confirmed voice.
 - v1 (2026-12-06) — Initial context, drafted from the landing page, README and the Village spec; open items marked for Joe.

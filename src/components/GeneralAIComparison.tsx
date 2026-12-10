@@ -15,7 +15,7 @@ export default function GeneralAIComparison() {
           transition={{ duration: 0.8, ease: [0.25, 0.1, 0.25, 1.0] }}
           className="mx-auto max-w-3xl text-center"
         >
-          <span className="text-[10px] font-bold uppercase tracking-widest text-sage">
+          <span className="hand-label hand-tilt text-sage">
             Why Cache
           </span>
           <h2
