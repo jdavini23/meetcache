@@ -15,7 +15,9 @@ import Features from './components/Features';
 import Pricing from './components/Pricing';
 import FAQ from './components/FAQ';
 import Testimonials from './components/Testimonials';
+import IntentPage from './components/IntentPage';
 import { guideTokenFromPath } from './lib/guides';
+import { intentPageFor } from './lib/intentPages';
 import { scrollToSignup } from './lib/scrollToSignup';
 
 interface AppProps {
@@ -27,6 +29,8 @@ export default function App({ pathname = window.location.pathname }: AppProps) {
   if (pathname.startsWith('/app')) return <CacheApp />;
   if (pathname === '/privacy') return <Privacy />;
   if (pathname.startsWith('/g/')) return <SharedGuide token={guideTokenFromPath(pathname)} />;
+  const intentPage = intentPageFor(pathname);
+  if (intentPage) return <IntentPage page={intentPage} />;
   return (
     <div id="top" className="landing-type min-h-screen bg-cream flex flex-col selection:bg-terracotta/20 selection:text-terracotta overflow-x-hidden">
       {/* Sticky Top Navigation */}
