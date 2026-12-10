@@ -372,8 +372,12 @@ describe('CacheApp', () => {
     render(<CacheApp />);
     await screen.findByText('Try a visual timer.');
 
-    const conversation = observed.find((entry) => entry.target?.contains(screen.getByText('Try a visual timer.')));
-    expect(conversation?.target).toBeDefined();
+    // The observer attaches in an effect that can run after the reply first renders.
+    let conversation: (typeof observed)[number] | undefined;
+    await waitFor(() => {
+      conversation = observed.find((entry) => entry.target?.contains(screen.getByText('Try a visual timer.')));
+      expect(conversation?.target).toBeDefined();
+    });
     const target = conversation!.target as HTMLElement;
     const scrollIntoView = vi.mocked(HTMLElement.prototype.scrollIntoView);
     scrollIntoView.mockClear();

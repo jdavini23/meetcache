@@ -3,8 +3,9 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Check, ArrowRight, AlertCircle, Loader2 } from 'lucide-react';
 import * as Sentry from '@sentry/react';
 import { supabase } from '../lib/supabase';
+import { trackMetaLead } from '../lib/metaPixel';
 
-const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign'] as const;
+const UTM_KEYS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'] as const;
 
 // Short links for social bios (meetcache.com/tiktok). In-app browsers often drop
 // the referrer and people retype links without their query string, so the path
@@ -118,6 +119,7 @@ export default function WaitlistForm({
       } else {
         setStatus('success');
         setSubmittedEmail(cleanEmail);
+        trackMetaLead();
       }
     } catch (err) {
       console.error('Unexpected error:', err);
