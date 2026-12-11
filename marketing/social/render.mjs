@@ -79,6 +79,10 @@ const blobs = (theme, i) => {
 const slideBody = {
   cover: (s) => `
     ${s.bubbles ? `<div style="display:flex;flex-direction:column;gap:22px">${s.bubbles.map((b, k) => {
+      // kind "ask" is the parent's message (right); every "answer" shares one style so
+      // replies read as a pair. Without a kind, bubbles fade and step in, like a thread.
+      if (b.kind === 'ask') return `<div class="bubble" style="background:var(--cream);color:var(--ink);align-self:flex-end;border-bottom-right-radius:10px"><div class="label">${escapeHtml(b.label)}</div>${escapeHtml(b.text)}</div>`;
+      if (b.kind === 'answer') return `<div class="bubble" style="background:rgba(250,246,240,.12);border:2px solid rgba(250,246,240,.22);color:var(--cream);align-self:flex-start;border-bottom-left-radius:10px"><div class="label">${escapeHtml(b.label)}</div>${escapeHtml(b.text)}</div>`;
       const shades = [['var(--cream)', 'var(--ink)'], ['rgba(250,246,240,.55)', 'var(--ink)'], ['rgba(250,246,240,.22)', 'rgba(250,246,240,.9)']][k] ?? ['rgba(250,246,240,.15)', 'var(--cream)'];
       return `<div class="bubble" style="background:${shades[0]};color:${shades[1]};align-self:flex-start;border-bottom-left-radius:10px;margin-left:${k * 60}px"><div class="label">${escapeHtml(b.label)}</div>${escapeHtml(b.text)}</div>`;
     }).join('')}</div>` : ''}
