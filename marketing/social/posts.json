@@ -14,7 +14,7 @@
           { "kind": "answer", "label": "What your partner’s told", "text": "“Try a later bedtime so she’s tired.”" }
         ] },
         { "type": "statement", "theme": "dark", "title": "Every chat starts from *zero.*", "sub": "Yours, and your partner’s, separately.", "body": "The routine, the triggers, what helped last Tuesday. It all lives in one tired parent’s head." },
-        { "type": "chat", "eyebrow": "Meet Cache", "title": "Parenting guidance that *remembers* what works.", "chips": ["Maya · age 3", "Sam: quiet time skipped", "20 min earlier helped Tuesday"], "parent": "Bedtime was rough again. What now?", "reply": "Sam noted Maya skipped quiet time this week, and moving bedtime 20 minutes earlier helped on Tuesday. Try that same shift tonight, so you’re both doing the same thing.", "note": "Illustrative example" },
+        { "type": "chat", "eyebrow": "Meet Cache", "title": "Parenting guidance that *remembers* what works.", "chips": ["Maya · age 3", "Your partner: quiet time skipped", "20 min earlier helped Tuesday"], "parent": "Bedtime was rough again. What now?", "reply": "Your partner noted Maya skipped quiet time this week, and bedtime 20 minutes earlier helped on Tuesday. Try that again tonight, so you’re both doing the same thing.", "note": "Illustrative example" },
         { "type": "list", "eyebrow": "Parenting together", "title": "Same page, *same plan.*", "items": [
           { "title": "Invite your partner", "body": "They join with an email link and see what’s already saved." },
           { "title": "One shared memory list", "body": "You both see what Cache remembers, and who added it. Chats stay private." },
@@ -55,13 +55,13 @@
       "kind": "Cache",
       "suggestedDay": "Mon Dec 14",
       "slides": [
-        { "type": "cover", "theme": "dark", "title": "Date night shouldn’t need a *manual.*", "bubbles": [
+        { "type": "cover", "theme": "dark", "title": "Answer the sitter *before the texts start.*", "bubbles": [
           { "label": "Sitter · 7:42 pm", "text": "“Does she get a snack before bed?”" },
           { "label": "Sitter · 7:55 pm", "text": "“Which book does she want?”" },
           { "label": "Sitter · 8:10 pm", "text": "“She says you let her stay up.”" }
         ] },
         { "type": "statement", "theme": "light", "title": "Send a *care guide* instead.", "body": "One page with what works for your kid, made from what Cache already remembers. You choose what goes in." },
-        { "type": "list", "eyebrow": "What’s in it", "title": "Only what you *tick.*", "items": [
+        { "type": "list", "eyebrow": "What’s in it", "title": "Only what you *pick.*", "items": [
           { "title": "What usually works", "body": "Routines, calming tricks, what makes it harder." },
           { "title": "The basics, in your words", "body": "Emergency contacts, allergies, the doctor, house rules. You type these; Cache never fills them in." },
           { "title": "Wording that fits them", "body": "Reword anything for the guide without changing what Cache remembers." }
@@ -71,11 +71,11 @@
           { "title": "You set how long it works", "body": "One evening, a week, or until you turn it off." },
           { "title": "Turn it off anytime", "body": "The link stops showing the guide." }
         ] },
-        { "type": "cta", "title": "Hand over what works, *without the manual.*" }
+        { "type": "cta", "title": "Hand over what works, *in one link.*" }
       ],
       "captions": {
         "tiktok": "Before date night: snacks, which book, the bedtime trick, who to call. Cache turns what already works for your kid into a one-page care guide you text to the sitter or grandparents. No app for them. Early access at {link}.\n\n#parentsoftiktok #toddlersoftiktok #datenight #babysitter #grandparents",
-        "instagram": "Handing your kid to a sitter or grandparents usually means a long text or a fridge note that goes stale.\n\nCache turns what already works for your child into a one-page care guide. You tick what goes in, add the basics like emergency contacts and allergies, and text the link. It opens on any phone without an app or account. You choose whether the link works for one evening, a week, or until you turn it off.\n\nEarly access link in bio.\n\n#parenting #toddlerlife #datenight #grandparents #babysitter",
+        "instagram": "Handing your kid to a sitter or grandparents usually means a long text or a fridge note that goes stale.\n\nCache turns what already works for your child into a one-page care guide. You pick what goes in, add the basics like emergency contacts and allergies, and text the link. It opens on any phone without an app or account. You choose whether the link works for one evening, a week, or until you turn it off.\n\nEarly access link in bio.\n\n#parenting #toddlerlife #datenight #grandparents #babysitter",
         "pinned": "Join the waitlist at {link}. Invites go out as spots open."
       }
     },
@@ -92,12 +92,12 @@
           { "title": "See when it’s used", "body": "Replies show which saved details shaped the advice." }
         ] },
         { "type": "statement", "theme": "dark", "title": "No *diagnoses.*", "body": "Cache won’t save medical details or diagnoses as memories, and it won’t guess at labels for your kid." },
-        { "type": "list", "eyebrow": "Your data", "title": "And you can leave *anytime.*", "items": [
+        { "type": "list", "eyebrow": "Your data", "title": "Your data stays *yours.*", "items": [
           { "title": "Download everything", "body": "Export your saved context and chat history." },
           { "title": "Delete your account", "body": "Removes your account and its data. If you share a family, your partner keeps it." },
           { "title": "Your chats stay yours", "body": "Your partner sees shared memories, never your conversations." }
         ], "note": "Everyday parenting guidance, not medical or professional care." },
-        { "type": "cta", "title": "Your kid’s details stay *your call.*" }
+        { "type": "cta", "title": "Built for parents who *read the fine print.*" }
       ],
       "captions": {
         "tiktok": "Ask this about any app you tell about your kid. Here’s our answer. Early access at {link}.\n\n#parentsoftiktok #dadsoftiktok #privacy #parentingtips",
