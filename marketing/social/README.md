@@ -31,7 +31,7 @@ Wrap the accent phrase of a headline in `*asterisks*`. Slide types:
 
 | type | fields |
 | --- | --- |
-| `cover` | `title`, optional `eyebrow`, `sub`, `bubbles` (`label`, `text`), `theme` |
+| `cover` | `title`, optional `eyebrow`, `sub`, `bubbles` (`label`, `text`, optional `kind`: `ask` or `answer`), `theme` |
 | `statement` | `title`, optional `eyebrow`, `sub`, `body`, `note`, `theme` |
 | `tip` | `n`, `total`, `title`, `body` |
 | `list` | `title`, `items` (`title`, `body`), optional `eyebrow`, `note` |
