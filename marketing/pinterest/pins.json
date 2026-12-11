@@ -149,7 +149,7 @@
       "path": "/for-two-parents",
       "board": "Parenting Together",
       "title": "4 things that keep two parents on the same page with a toddler",
-      "description": "Staying consistent as two parents is rarely about values. It's an information gap. A few shared basics help: one written routine for the hard times of day, a short list of what calms your child and what makes it worse, notes on what you already tried, and a quick way to hand off: 'here's what worked tonight.'",
+      "description": "When two parents handle the same moment differently, it's usually because one of them wasn't there. A few shared basics help: one written routine for the hard times of day, a short list of what calms your child and what makes it worse, notes on what you already tried, and a quick way to hand off: 'here's what worked tonight.'",
       "alt": "Pin listing four shared basics for two parents: one routine for the hard times of day, what calms them and what doesn't, what you already tried, and a quick handoff.",
       "type": "steps",
       "eyebrow": "Two parents, one plan",
@@ -171,7 +171,7 @@
       "type": "headline",
       "eyebrow": "Parenting together",
       "headline": "Two parents. Two playbooks. *One toddler who noticed.*",
-      "sub": "When the routine depends on who's home, every transition turns into a negotiation."
+      "sub": "Run it the same way, whoever's home, and there's less to negotiate."
     },
     {
       "id": "together-handoff",
@@ -196,12 +196,12 @@
       "board": "Parenting Together",
       "title": "Parenting on the same page: it's usually an information gap",
       "description": "When two parents handle bedtime or a tantrum differently, it's rarely a disagreement about values. One of you knows the bath goes better before dinner. The other wasn't there. That knowledge lives in one head and doesn't travel. Here's how to share it so you both know the next step.",
-      "alt": "Pin with the headline 'It's rarely a values fight. It's an information gap.'",
+      "alt": "Pin with the headline 'One of you knows what works. The other one wasn't there.'",
       "type": "headline",
       "theme": "dark",
       "eyebrow": "Two parents, one plan",
-      "headline": "It's rarely a values fight. *It's an information gap.*",
-      "sub": "One of you knows what works. The other one wasn't there."
+      "headline": "One of you knows what works. *The other one wasn't there.*",
+      "sub": "It's usually an information gap, and that one's easy to close."
     },
     {
       "id": "vs-side-by-side",
