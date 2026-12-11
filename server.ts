@@ -64,6 +64,8 @@ export function createApp({
     billing,
   };
   const app = express();
+  // Don't advertise the framework in every response.
+  app.disable('x-powered-by');
   app.use((_request, response, next) => {
     const requestId = randomUUID();
     response.locals.requestId = requestId;
