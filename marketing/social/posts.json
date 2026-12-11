@@ -13,7 +13,7 @@
           { "label": "Your partner · Wednesday", "text": "“So she’s 3, and bedtime…”" },
           { "label": "Two answers", "text": "“Wait, that’s not what I did.”" }
         ] },
-        { "type": "statement", "theme": "dark", "title": "Every chat starts from *zero.*", "sub": "And your partner’s doesn’t know either.", "body": "The routine, the triggers, what helped last Tuesday. It all lives in one tired parent’s head." },
+        { "type": "statement", "theme": "dark", "title": "Every chat starts from *zero.*", "sub": "Yours, and your partner’s, separately.", "body": "The routine, the triggers, what helped last Tuesday. It all lives in one tired parent’s head." },
         { "type": "chat", "eyebrow": "Meet Cache", "title": "Parenting guidance that *remembers* what works.", "chips": ["Maya · age 3", "Sam: quiet time skipped", "20 min earlier helped Tuesday"], "parent": "Bedtime was rough again. What now?", "reply": "Sam noted Maya skipped quiet time this week, and moving bedtime 20 minutes earlier helped on Tuesday. Try that same shift tonight, so you’re both doing the same thing.", "note": "Illustrative example" },
         { "type": "list", "eyebrow": "Parenting together", "title": "Same page, *same plan.*", "items": [
           { "title": "Invite your partner", "body": "They join with an email link and see what’s already saved." },
@@ -40,12 +40,12 @@
         { "type": "tip", "n": 3, "total": 5, "title": "Give them a job", "body": "“Can you carry the keys to the car?” Having a role often goes better than a command." },
         { "type": "tip", "n": 4, "total": 5, "title": "Offer a small choice", "body": "“Hop or tiptoe to the car?” Both answers still mean leaving." },
         { "type": "tip", "n": 5, "total": 5, "title": "Name the feeling", "body": "“You’re sad to go. You love the swings.” Feeling understood helps them move on." },
-        { "type": "statement", "theme": "dark", "title": "Every kid is *different.*", "body": "Notice which one works for yours, and tell your partner. That’s the detail worth remembering." },
+        { "type": "statement", "theme": "dark", "title": "Then tell your *partner.*", "body": "Which one worked? If they don’t know, the next park exit starts from scratch." },
         { "type": "cta", "title": "Cache remembers *what worked*, so you both start there." }
       ],
       "captions": {
         "tiktok": "Leaving the playground can be the hardest five minutes of the day. Five things to try. Save this for the next park trip. Early access at {link}.\n\n#toddlersoftiktok #parentsoftiktok #toddlermeltdown #gentleparenting #dadsoftiktok",
-        "instagram": "Leaving the playground can be the hardest five minutes of the day. Five things that help a lot of families:\n\n1. Give a heads-up before it’s time\n2. Make time visible with a timer\n3. Give them a job\n4. Offer a small choice\n5. Name the feeling\n\nEvery kid is different, so notice which one works for yours. Save this for the next park trip.\n\nI’m building Cache, parenting help that remembers what works for your kid and that you share with your partner. Early access link in bio.\n\n#toddlerlife #gentleparenting #parentingtips #dadlife",
+        "instagram": "Leaving the playground can be the hardest five minutes of the day. Five things to try:\n\n1. Give a heads-up before it’s time\n2. Make time visible with a timer\n3. Give them a job\n4. Offer a small choice\n5. Name the feeling\n\nNotice which one works for your kid and tell your partner. Save this for the next park trip.\n\nI’m building Cache, parenting help that remembers what works for your kid and that you share with your partner. Early access link in bio.\n\n#toddlerlife #gentleparenting #parentingtips #dadlife",
         "pinned": "Which one works for your kid? Cache waitlist: {link}"
       }
     },
@@ -75,7 +75,7 @@
       ],
       "captions": {
         "tiktok": "Before date night: snacks, which book, the bedtime trick, who to call. Cache turns what already works for your kid into a one-page care guide you text to the sitter or grandparents. No app for them. Early access at {link}.\n\n#parentsoftiktok #toddlersoftiktok #datenight #babysitter #grandparents",
-        "instagram": "Handing your kid to a sitter or grandparents usually means a long text or a fridge note that goes stale.\n\nCache turns what already works for your child into a one-page care guide. You tick what goes in, add the basics like emergency contacts and allergies, and text the link. It opens on any phone, no app or account, and you choose whether it works for one evening, a week, or until you turn it off.\n\nEarly access link in bio.\n\n#parenting #toddlerlife #datenight #grandparents #babysitter",
+        "instagram": "Handing your kid to a sitter or grandparents usually means a long text or a fridge note that goes stale.\n\nCache turns what already works for your child into a one-page care guide. You tick what goes in, add the basics like emergency contacts and allergies, and text the link. It opens on any phone without an app or account. You choose whether the link works for one evening, a week, or until you turn it off.\n\nEarly access link in bio.\n\n#parenting #toddlerlife #datenight #grandparents #babysitter",
         "pinned": "Join the waitlist at {link}. Invites go out as spots open."
       }
     },
@@ -97,11 +97,11 @@
           { "title": "Delete your account", "body": "Removes your account and its data. If you share a family, your partner keeps it." },
           { "title": "Your chats stay yours", "body": "Your partner sees shared memories, never your conversations." }
         ], "note": "Everyday parenting guidance, not medical or professional care." },
-        { "type": "cta", "title": "Built by a parent who wanted *the same.*" }
+        { "type": "cta", "title": "Your kid’s details stay *your call.*" }
       ],
       "captions": {
         "tiktok": "Ask this about any app you tell about your kid. Here’s our answer. Early access at {link}.\n\n#parentsoftiktok #dadsoftiktok #privacy #parentingtips",
-        "instagram": "Before you tell any app about your kid, it’s fair to ask what it keeps.\n\nWith Cache: only what you approve. You can see, edit, or remove anything it remembers, download all your data, or delete your account. If you share Cache with your partner, you both see the saved memories, but your chats stay private. It won’t save diagnoses or medical details, and it won’t guess at labels.\n\nEarly access link in bio.\n\n#parenting #privacy #dadlife #parentingtips",
+        "instagram": "Before you tell any app about your kid, it’s fair to ask what it keeps.\n\nCache keeps only what you approve. You can see, edit, or remove anything it remembers, download all your data, or delete your account. If you share Cache with your partner, you both see the saved memories, but your chats stay private. It won’t save diagnoses or medical details, and it won’t guess at labels.\n\nEarly access link in bio.\n\n#parenting #privacy #dadlife #parentingtips",
         "pinned": "Questions about privacy? Ask here. Waitlist: {link}"
       }
     },
@@ -133,9 +133,9 @@
       "suggestedDay": "Mon Dec 21",
       "slides": [
         { "type": "cover", "theme": "light", "eyebrow": "Parenting together", "title": "You and your partner do bedtime *differently.*", "sub": "4 ways to get on the same page." },
-        { "type": "tip", "n": 1, "total": 4, "title": "Agree on one thing first", "body": "Not the whole routine. Pick the step that causes the most fights and settle that." },
+        { "type": "tip", "n": 1, "total": 4, "title": "Agree on one thing first", "body": "Pick the one step that causes the most fights and settle that first." },
         { "type": "tip", "n": 2, "total": 4, "title": "Use the same words", "body": "“Two books, then lights out.” Kids notice when the script changes." },
-        { "type": "tip", "n": 3, "total": 4, "title": "Decide before, not during", "body": "Talk it through after the kids are asleep, not at 8pm in the hallway." },
+        { "type": "tip", "n": 3, "total": 4, "title": "Decide it before bedtime", "body": "Talk it through after the kids are asleep, not at 8pm in the hallway." },
         { "type": "tip", "n": 4, "total": 4, "title": "Back each other up", "body": "If you’d do it differently, follow your partner’s call tonight and talk later." },
         { "type": "statement", "theme": "dark", "title": "Then write it *down.*", "body": "A plan only works if you both remember it, including what helped last Tuesday." },
         { "type": "cta", "title": "Cache keeps one plan *for both of you.*", "body": "Invite your partner with an email link. You both see what works." }
