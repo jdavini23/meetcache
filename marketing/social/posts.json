@@ -8,10 +8,10 @@
       "kind": "Cache",
       "suggestedDay": "Wed Dec 9",
       "slides": [
-        { "type": "cover", "theme": "dark", "title": "Stop parenting from *two playbooks.*", "bubbles": [
-          { "label": "You · Monday", "text": "“My daughter is 3, bedtime is…”" },
-          { "label": "Your partner · Wednesday", "text": "“So she’s 3, and bedtime…”" },
-          { "label": "Two answers", "text": "“Wait, that’s not what I did.”" }
+        { "type": "cover", "theme": "dark", "title": "Same kid. *Two different answers.*", "bubbles": [
+          { "kind": "ask", "label": "You both ask AI", "text": "“Our 3-year-old fights bedtime. What should we do?”" },
+          { "kind": "answer", "label": "What you’re told", "text": "“Try moving bedtime earlier.”" },
+          { "kind": "answer", "label": "What your partner’s told", "text": "“Try a later bedtime so she’s tired.”" }
         ] },
         { "type": "statement", "theme": "dark", "title": "Every chat starts from *zero.*", "sub": "Yours, and your partner’s, separately.", "body": "The routine, the triggers, what helped last Tuesday. It all lives in one tired parent’s head." },
         { "type": "chat", "eyebrow": "Meet Cache", "title": "Parenting guidance that *remembers* what works.", "chips": ["Maya · age 3", "Sam: quiet time skipped", "20 min earlier helped Tuesday"], "parent": "Bedtime was rough again. What now?", "reply": "Sam noted Maya skipped quiet time this week, and moving bedtime 20 minutes earlier helped on Tuesday. Try that same shift tonight, so you’re both doing the same thing.", "note": "Illustrative example" },
