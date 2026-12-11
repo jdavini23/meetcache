@@ -21,6 +21,11 @@ the square-ish one. Shorten the copy and render again.
 
 ## Writing a post
 
+`links` sets the address shown on each platform's last slide (`meetcache.com/tiktok`,
+`meetcache.com/instagram`). The site tags waitlist signups from those paths with their
+channel, so typed-in visits are still attributed. In captions and pinned comments, write
+`{link}` and the renderer fills in the right one for each platform in `captions.md`.
+
 Add an object to `posts` with an `id`, `title`, `suggestedDay`, `captions` and `slides`.
 Wrap the accent phrase of a headline in `*asterisks*`. Slide types:
 
