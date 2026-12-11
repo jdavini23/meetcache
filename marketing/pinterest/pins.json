@@ -1,0 +1,268 @@
+{
+  "site": "https://www.meetcache.com",
+  "utm": { "utm_source": "pinterest", "utm_medium": "social", "utm_campaign": "pins-batch-1" },
+  "boards": [
+    { "name": "Toddler Bedtime Routine", "description": "Calmer toddler bedtimes: simple routines, ways to handle stalling, and how to run bedtime the same way whichever parent is on duty. Ages 1 to 6." },
+    { "name": "Toddler Tantrums and Big Emotions", "description": "What to say and do when your toddler or preschooler melts down, how to spot the pattern, and how you and your partner can respond the same way." },
+    { "name": "Parenting Together", "description": "Tips for two parents raising young kids: staying on the same page, sharing what works, and handing off without writing a manual." },
+    { "name": "Parenting Apps and Tools", "description": "Tools that help parents of toddlers and preschoolers, including how AI chat compares for everyday parenting questions." }
+  ],
+  "pins": [
+    {
+      "id": "bedtime-routine",
+      "path": "/toddler-bedtime",
+      "board": "Toddler Bedtime Routine",
+      "title": "A simple toddler bedtime routine you and your partner can both run",
+      "description": "A toddler bedtime routine works best when it's short, in the same order every night, and run the same way by both parents. Bath, pajamas, teeth, two books, one song, lights out. Use a picture chart if your toddler likes to check what's next, and give a heads-up before each step. More bedtime ideas for ages 1 to 6 on the guide.",
+      "alt": "Pin listing six bedtime steps in order: bath, pajamas, teeth, two books, one song, lights out, with the note 'same order every night, whoever is on duty'.",
+      "type": "steps",
+      "eyebrow": "Toddler bedtime",
+      "headline": "A bedtime routine you can *both* run",
+      "items": [
+        { "title": "Bath" },
+        { "title": "Pajamas" },
+        { "title": "Teeth" },
+        { "title": "Two books" },
+        { "title": "One song" },
+        { "title": "Lights out" }
+      ],
+      "note": "Same order every night, whoever is on duty."
+    },
+    {
+      "id": "bedtime-stalling",
+      "path": "/toddler-bedtime",
+      "board": "Toddler Bedtime Routine",
+      "title": "Toddler bedtime stalling? Build the requests into the routine",
+      "description": "One more drink, one more hug, the light is too bright. Toddler bedtime stalling gets easier when the usual requests are already part of the routine: water on the nightstand, a set number of hugs. Then you can answer calmly: 'We already did that, it's sleep time now.' If they get out of bed, a quiet walk back with very little talk works better than a new negotiation.",
+      "alt": "Pin showing three toddler bedtime stalling requests, each paired with a way to build it into the routine, ending with the calm reply 'We already did that. It's sleep time now.'",
+      "type": "swap",
+      "eyebrow": "Bedtime stalling",
+      "headline": "Build the stalling *into* the routine",
+      "leftLabel": "They ask",
+      "rightLabel": "Already done",
+      "pairs": [
+        { "left": "“One more drink!”", "right": "Water on the nightstand" },
+        { "left": "“One more hug!”", "right": "Three hugs, every night" },
+        { "left": "“It's too dark!”", "right": "Night light on before books" }
+      ],
+      "say": "We already did that. It's sleep time now."
+    },
+    {
+      "id": "bedtime-choices",
+      "path": "/toddler-bedtime",
+      "board": "Toddler Bedtime Routine",
+      "title": "Toddler won't go to bed? Swap open questions for two small choices",
+      "description": "'Do you want to go to bed?' invites a no. 'Blue pajamas or the dinosaur ones?' gives your toddler some control without reopening the whole plan. Two options is plenty. Small choices plus a predictable routine take a lot of the fight out of bedtime, for whichever parent is doing it tonight.",
+      "alt": "Pin comparing questions that invite a no at bedtime with two-option choices, such as 'Blue pajamas or dinosaur ones?'",
+      "type": "swap",
+      "eyebrow": "Toddler bedtime",
+      "headline": "Ask for a choice, *not* a yes",
+      "leftLabel": "Instead of",
+      "rightLabel": "Try",
+      "pairs": [
+        { "left": "“Ready for bed?”", "right": "“Blue pajamas or dinosaurs?”" },
+        { "left": "“Want to brush teeth?”", "right": "“Brush in the bathroom or on the step?”" },
+        { "left": "“Which books tonight?”", "right": "“This one or that one? Then one more.”" }
+      ]
+    },
+    {
+      "id": "bedtime-two-parents",
+      "path": "/toddler-bedtime",
+      "board": "Toddler Bedtime Routine",
+      "title": "Why your toddler fights bedtime more with one parent",
+      "description": "If one parent sings two songs and the other sings five, your toddler will reasonably ask for five every night. Kids test limits differently with each adult, especially when the routine differs. Agree on the steps together, write down what's working, and run bedtime the same way whoever is on duty.",
+      "alt": "Pin with the headline 'Two songs with one parent. Five with the other. Guess which bedtime they ask for.'",
+      "type": "headline",
+      "theme": "dark",
+      "eyebrow": "Parenting together",
+      "headline": "Two songs with you. Five with your partner. *Guess which one they ask for.*",
+      "sub": "A routine only stays predictable if both parents run it."
+    },
+    {
+      "id": "emotions-in-the-moment",
+      "path": "/big-emotions",
+      "board": "Toddler Tantrums and Big Emotions",
+      "title": "What to do during a toddler meltdown: 5 steps that help in the moment",
+      "description": "When your toddler is already upset, reasoning rarely lands. Get close and lower your voice. Name the feeling simply. Hold the limit kindly. Keep everyone safe. Talk less, and save the lesson for later. Practical tantrum help for parents of 1 to 6 year olds, plus when to check in with your pediatrician.",
+      "alt": "Pin listing five steps for a toddler meltdown: get close and lower your voice, name the feeling, hold the limit kindly, keep everyone safe, talk less.",
+      "type": "steps",
+      "eyebrow": "Big emotions",
+      "headline": "During a meltdown, *in the moment*",
+      "items": [
+        { "title": "Get close, go quiet", "body": "Your calm is something they can borrow." },
+        { "title": "Name the feeling", "body": "“You're really mad the park is over.”" },
+        { "title": "Hold the limit, kindly", "body": "Accept the feeling. Still no toy." },
+        { "title": "Keep everyone safe", "body": "Move the breakables, or move your child." },
+        { "title": "Talk less", "body": "Save the lesson for when you're both calm." }
+      ]
+    },
+    {
+      "id": "emotions-what-to-say",
+      "path": "/big-emotions",
+      "board": "Toddler Tantrums and Big Emotions",
+      "title": "What to say when your toddler melts down (and what to say after)",
+      "description": "Short phrases for toddler tantrums and big emotions: name the feeling, hold the limit, and reconnect once it passes. 'You're really mad the park is over.' 'I'm right here.' 'You can be mad. We're still not buying it.' Afterward: 'Next time we'll do a two-minute warning.' Agree on the words with your partner so your child hears the same thing from both of you.",
+      "alt": "Pin of four calm phrases to say to a toddler during and after a meltdown, shown as speech bubbles.",
+      "type": "script",
+      "eyebrow": "Big emotions",
+      "headline": "What to *say* during a meltdown",
+      "lines": [
+        { "label": "Name it", "text": "You're really mad that the park is over." },
+        { "label": "Stay close", "text": "I'm right here. I'm not going anywhere." },
+        { "label": "Hold the limit", "text": "You can be mad. We're still not buying it." },
+        { "label": "After", "text": "You were sad we left. Next time, a two-minute warning." }
+      ],
+      "note": "Agree on the words, so they hear them from both of you."
+    },
+    {
+      "id": "emotions-pattern",
+      "path": "/big-emotions",
+      "board": "Toddler Tantrums and Big Emotions",
+      "title": "Spot your toddler's meltdown pattern with 3 questions",
+      "description": "Toddler tantrums often cluster around the same things: hunger, tiredness, transitions, being rushed, or a sensory trigger. Noticing your child's pattern is the most useful thing you can do, because it lets you head off the next one. After a meltdown, ask: what came right before? What helped, and what made it worse? Was it different with each parent?",
+      "alt": "Pin with three questions to ask after a toddler meltdown: what came right before, what helped and what made it worse, and was it different with each parent.",
+      "type": "steps",
+      "eyebrow": "Big emotions",
+      "headline": "After a meltdown, ask *three things*",
+      "items": [
+        { "title": "What came right before?", "body": "Hungry, tired, rushed, a transition?" },
+        { "title": "What helped, and what made it worse?", "body": "Write both down. Both are useful." },
+        { "title": "Was it different with each parent?", "body": "That's often where the pattern hides." }
+      ],
+      "note": "The pattern is how you head off the next one."
+    },
+    {
+      "id": "emotions-partner",
+      "path": "/big-emotions",
+      "board": "Toddler Tantrums and Big Emotions",
+      "title": "You found what calms your toddler. Does your partner know?",
+      "description": "One parent finds that a two-minute warning stops the meltdown at the park. The other wasn't there, so next time they start from scratch. Sharing what calms your toddler, and what sets them off, means both parents can head off big emotions the same way.",
+      "alt": "Pin with the headline 'The two-minute warning works. Does your partner know?'",
+      "type": "headline",
+      "theme": "dark",
+      "eyebrow": "Parenting together",
+      "headline": "The two-minute warning works. *Does your partner know?*",
+      "sub": "What calms your child shouldn't live in one tired person's head."
+    },
+    {
+      "id": "together-basics",
+      "path": "/for-two-parents",
+      "board": "Parenting Together",
+      "title": "4 things that keep two parents on the same page with a toddler",
+      "description": "When two parents handle the same moment differently, it's usually because one of them wasn't there. A few shared basics help: one written routine for the hard times of day, a short list of what calms your child and what makes it worse, notes on what you already tried, and a quick way to hand off: 'here's what worked tonight.'",
+      "alt": "Pin listing four shared basics for two parents: one routine for the hard times of day, what calms them and what doesn't, what you already tried, and a quick handoff.",
+      "type": "steps",
+      "eyebrow": "Two parents, one plan",
+      "headline": "4 things that keep you on the *same page*",
+      "items": [
+        { "title": "One routine for the hard times", "body": "Bedtime, mornings, leaving the house." },
+        { "title": "What calms them, what doesn't", "body": "A short list you both can see." },
+        { "title": "What you already tried", "body": "So it isn't retried next week by the other parent." },
+        { "title": "A quick handoff", "body": "“Here's what worked tonight.”" }
+      ]
+    },
+    {
+      "id": "together-two-playbooks",
+      "path": "/for-two-parents",
+      "board": "Parenting Together",
+      "title": "Two parents, two playbooks: why toddlers push harder when the routine changes",
+      "description": "When the bedtime or morning routine changes depending on who's home, transitions get harder and each parent ends up negotiating from zero. Most parents end up parenting from two playbooks without meaning to. Here's how two parents can share what works and handle the hard moments the same way.",
+      "alt": "Pin with the headline 'Two parents. Two playbooks. One toddler who noticed.'",
+      "type": "headline",
+      "eyebrow": "Parenting together",
+      "headline": "Two parents. Two playbooks. *One toddler who noticed.*",
+      "sub": "Run it the same way, whoever's home, and there's less to negotiate."
+    },
+    {
+      "id": "together-handoff",
+      "path": "/for-two-parents",
+      "board": "Parenting Together",
+      "title": "The 30-second parent handoff: what worked tonight",
+      "description": "You don't need a parenting manual to hand off to your partner. Three lines do it: what worked tonight, what to skip, and what to try tomorrow. A quick handoff means the parent who wasn't there doesn't have to start from scratch at bedtime or the next meltdown.",
+      "alt": "Pin showing a handoff note between two parents with three lines: worked tonight, skip, try tomorrow.",
+      "type": "script",
+      "eyebrow": "Parenting together",
+      "headline": "The 30-second *handoff*",
+      "lines": [
+        { "label": "Worked tonight", "text": "Bath before dinner. No fight at all." },
+        { "label": "Skip", "text": "Asking if she's ready. It's always no." },
+        { "label": "Try tomorrow", "text": "Five-minute warning before the TV goes off." }
+      ],
+      "note": "Three lines beats a manual nobody reads at 7:45pm."
+    },
+    {
+      "id": "together-info-gap",
+      "path": "/for-two-parents",
+      "board": "Parenting Together",
+      "title": "Parenting on the same page: it's usually an information gap",
+      "description": "When two parents handle bedtime or a tantrum differently, it's rarely a disagreement about values. One of you knows the bath goes better before dinner. The other wasn't there. That knowledge lives in one head and doesn't travel. Here's how to share it so you both know the next step.",
+      "alt": "Pin with the headline 'One of you knows what works. The other one wasn't there.'",
+      "type": "headline",
+      "theme": "dark",
+      "eyebrow": "Two parents, one plan",
+      "headline": "One of you knows what works. *The other one wasn't there.*",
+      "sub": "It's usually an information gap, and that one's easy to close."
+    },
+    {
+      "id": "vs-side-by-side",
+      "path": "/cache-vs-chatgpt",
+      "board": "Parenting Apps and Tools",
+      "title": "ChatGPT vs a parenting app for toddler questions: side by side",
+      "description": "Lots of parents already ask ChatGPT about sleep, tantrums and picky eating, and it can be useful. Here's an honest side-by-side with Cache, a parenting app for families with kids ages 1 to 6: who each is built for, how they handle your child's context, and how they work for two parents.",
+      "alt": "Comparison pin of ChatGPT and Cache for parenting: what each is built for, how it keeps your child's context, and how your partner uses it.",
+      "type": "compare",
+      "eyebrow": "Cache vs ChatGPT",
+      "headline": "Parenting questions: *which chat fits?*",
+      "leftLabel": "ChatGPT",
+      "rightLabel": "Cache",
+      "rows": [
+        { "label": "Built for", "left": "Almost anything", "right": "Parents of kids 1 to 6" },
+        { "label": "Your child", "left": "Whatever you set up", "right": "A profile built as you go" },
+        { "label": "Your partner", "left": "Shared projects you manage", "right": "One invite, same profile" },
+        { "label": "Sitters", "left": "Copy and paste", "right": "A care guide link" }
+      ]
+    },
+    {
+      "id": "vs-stuck",
+      "path": "/cache-vs-chatgpt",
+      "board": "Parenting Apps and Tools",
+      "title": "Using ChatGPT for parenting? Where parents get stuck",
+      "description": "General AI chats are fast and good at explaining things. The work of turning one into a parenting system lands on you: deciding what to save, keeping it current as your child changes, and setting your partner up the same way. Here's where a parenting-specific app helps, and when a general chat is the better pick.",
+      "alt": "Pin listing where parents get stuck using a general AI chat for parenting: keeping context current, a partner starting from less, and advice for an average toddler.",
+      "type": "steps",
+      "eyebrow": "Cache vs ChatGPT",
+      "headline": "Asking ChatGPT about your toddler? *You're also its librarian.*",
+      "items": [
+        { "title": "You keep the context current", "body": "As your child changes, so do the notes." },
+        { "title": "Your partner starts from less", "body": "Unless they get the same setup." },
+        { "title": "“A toddler” isn't yours", "body": "It doesn't know what already failed." }
+      ]
+    },
+    {
+      "id": "vs-partner-chat",
+      "path": "/cache-vs-chatgpt",
+      "board": "Parenting Apps and Tools",
+      "title": "Your chat knows what works for your kid. Your partner's doesn't.",
+      "description": "If you and your partner each ask an AI chat about bedtime, you'll get two different answers built on two different histories. Cache keeps one shared profile of your child that both parents add to, so you both get the same next step. Free while in beta.",
+      "alt": "Pin with the headline 'Your chat knows what worked. Your partner's chat doesn't.'",
+      "type": "headline",
+      "theme": "dark",
+      "eyebrow": "Cache vs ChatGPT",
+      "headline": "Your chat knows what worked. *Your partner's doesn't.*",
+      "sub": "Cache keeps one picture of your child that you both use."
+    },
+    {
+      "id": "printable-bedtime-chart",
+      "path": "/toddler-bedtime",
+      "hold": "Pin this once a download page for the chart exists, and point it there. Pinterest penalizes pins whose page doesn't have what the image shows.",
+      "board": "Toddler Bedtime Routine",
+      "title": "Free printable toddler bedtime routine chart for two parents",
+      "description": "A free printable bedtime routine chart for toddlers and preschoolers. Pictures for each step so your child can check what's next, blank lines to write your own routine, and a spot for both parents to agree on the steps, so bedtime runs the same way whoever is on duty. Print it, fill it in together, stick it by the bath.",
+      "alt": "Preview of a printable toddler bedtime routine chart with six picture steps and lines for both parents to fill in their own routine.",
+      "type": "printable",
+      "eyebrow": "Free printable",
+      "headline": "Our bedtime routine chart",
+      "sub": "Fill it in together. Run it the same way."
+    }
+  ]
+}
