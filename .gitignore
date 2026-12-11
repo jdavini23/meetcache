@@ -13,3 +13,4 @@ test-results/
 
 # Rendered social images (regenerate with node marketing/social/render.mjs)
 marketing/social/out/
+marketing/pinterest/out/
