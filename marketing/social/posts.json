@@ -1,5 +1,6 @@
 {
   "domain": "meetcache.com",
+  "links": { "tiktok": "meetcache.com/tiktok", "instagram": "meetcache.com/instagram" },
   "posts": [
     {
       "id": "01-launch",
@@ -22,9 +23,9 @@
         { "type": "cta", "quote": "“I’m Joe, a dad of one with another on the way and no family nearby. I built Cache so my wife and I could work from the same plan.”", "title": "Early access is *opening now.*" }
       ],
       "captions": {
-        "tiktok": "My wife and I were asking AI about our daughter separately and getting two different answers. So I built one we share. Early access for parents of kids 1–6 at meetcache.com\n\n#parentsoftiktok #toddlersoftiktok #dadsoftiktok #coparenting #gentleparenting",
+        "tiktok": "My wife and I were asking AI about our daughter separately and getting two different answers. So I built one we share. Early access for parents of kids 1–6 at {link}\n\n#parentsoftiktok #toddlersoftiktok #dadsoftiktok #coparenting #gentleparenting",
         "instagram": "Every time my wife or I asked an AI for help with our daughter, we started from zero: her age, the bedtime fight, what we’d already tried. And we’d each get a different answer.\n\nSo I built Cache. It’s parenting guidance for kids 1–6 that remembers what works for your child, and you share it with your partner, so you both get the same next step. Nothing is saved without your OK, and your chats stay private to each of you.\n\nEarly access is opening now. Link in bio.\n\n#parenting #toddlerlife #dadlife #coparenting #gentleparenting",
-        "pinned": "Join the waitlist at meetcache.com. Invites go out as spots open."
+        "pinned": "Join the waitlist at {link}. Invites go out as spots open."
       }
     },
     {
@@ -43,9 +44,9 @@
         { "type": "cta", "title": "Cache remembers *what worked*, so you both start there." }
       ],
       "captions": {
-        "tiktok": "Leaving the playground can be the hardest five minutes of the day. Five things to try. Save this for the next park trip.\n\n#toddlersoftiktok #parentsoftiktok #toddlermeltdown #gentleparenting #dadsoftiktok",
+        "tiktok": "Leaving the playground can be the hardest five minutes of the day. Five things to try. Save this for the next park trip. Early access at {link}.\n\n#toddlersoftiktok #parentsoftiktok #toddlermeltdown #gentleparenting #dadsoftiktok",
         "instagram": "Leaving the playground can be the hardest five minutes of the day. Five things that help a lot of families:\n\n1. Give a heads-up before it’s time\n2. Make time visible with a timer\n3. Give them a job\n4. Offer a small choice\n5. Name the feeling\n\nEvery kid is different, so notice which one works for yours. Save this for the next park trip.\n\nI’m building Cache, parenting help that remembers what works for your kid and that you share with your partner. Early access link in bio.\n\n#toddlerlife #gentleparenting #parentingtips #dadlife",
-        "pinned": "Which one works for your kid? Cache waitlist: meetcache.com"
+        "pinned": "Which one works for your kid? Cache waitlist: {link}"
       }
     },
     {
@@ -73,9 +74,9 @@
         { "type": "cta", "title": "Hand over what works, *without the manual.*" }
       ],
       "captions": {
-        "tiktok": "Before date night: snacks, which book, the bedtime trick, who to call. Cache turns what already works for your kid into a one-page care guide you text to the sitter or grandparents. No app for them.\n\n#parentsoftiktok #toddlersoftiktok #datenight #babysitter #grandparents",
+        "tiktok": "Before date night: snacks, which book, the bedtime trick, who to call. Cache turns what already works for your kid into a one-page care guide you text to the sitter or grandparents. No app for them. Early access at {link}.\n\n#parentsoftiktok #toddlersoftiktok #datenight #babysitter #grandparents",
         "instagram": "Handing your kid to a sitter or grandparents usually means a long text or a fridge note that goes stale.\n\nCache turns what already works for your child into a one-page care guide. You tick what goes in, add the basics like emergency contacts and allergies, and text the link. It opens on any phone, no app or account, and you choose whether it works for one evening, a week, or until you turn it off.\n\nEarly access link in bio.\n\n#parenting #toddlerlife #datenight #grandparents #babysitter",
-        "pinned": "Join the waitlist at meetcache.com. Invites go out as spots open."
+        "pinned": "Join the waitlist at {link}. Invites go out as spots open."
       }
     },
     {
@@ -99,9 +100,9 @@
         { "type": "cta", "title": "Built by a parent who wanted *the same.*" }
       ],
       "captions": {
-        "tiktok": "Ask this about any app you tell about your kid. Here’s our answer.\n\n#parentsoftiktok #dadsoftiktok #privacy #parentingtips",
+        "tiktok": "Ask this about any app you tell about your kid. Here’s our answer. Early access at {link}.\n\n#parentsoftiktok #dadsoftiktok #privacy #parentingtips",
         "instagram": "Before you tell any app about your kid, it’s fair to ask what it keeps.\n\nWith Cache: only what you approve. You can see, edit, or remove anything it remembers, download all your data, or delete your account. If you share Cache with your partner, you both see the saved memories, but your chats stay private. It won’t save diagnoses or medical details, and it won’t guess at labels.\n\nEarly access link in bio.\n\n#parenting #privacy #dadlife #parentingtips",
-        "pinned": "Questions about privacy? Ask here. Waitlist: meetcache.com"
+        "pinned": "Questions about privacy? Ask here. Waitlist: {link}"
       }
     },
     {
@@ -120,9 +121,9 @@
         { "type": "cta", "title": "Cache remembers *what helped*, whoever’s doing bedtime." }
       ],
       "captions": {
-        "tiktok": "Bedtime turned into a 90-minute negotiation? Five things to try before you change everything.\n\n#toddlersleep #bedtimeroutine #toddlersoftiktok #parentsoftiktok #gentleparenting",
+        "tiktok": "Bedtime turned into a 90-minute negotiation? Five things to try before you change everything. Early access at {link}.\n\n#toddlersleep #bedtimeroutine #toddlersoftiktok #parentsoftiktok #gentleparenting",
         "instagram": "When bedtime turns into a battle, try these before changing everything:\n\n1. Same steps, same order\n2. Show the routine with a picture chart\n3. Watch for overtired: try 15 to 20 minutes earlier\n4. Offer choices inside the routine\n5. Keep the end connected\n\nThen notice which nights go well. If sleep worries keep going, check in with your pediatrician.\n\nCache remembers what helped, so whoever does bedtime tonight isn’t starting over. Early access link in bio.\n\n#bedtimeroutine #toddlersleep #parentingtips #toddlerlife #gentleparenting",
-        "pinned": "What’s your bedtime sticking point? Cache waitlist: meetcache.com"
+        "pinned": "What’s your bedtime sticking point? Cache waitlist: {link}"
       }
     },
     {
@@ -140,9 +141,9 @@
         { "type": "cta", "title": "Cache keeps one plan *for both of you.*", "body": "Invite your partner with an email link. You both see what works." }
       ],
       "captions": {
-        "tiktok": "One parent gives in at bedtime, the other doesn’t, and the kid knows it. Four ways to get on the same page.\n\n#parentsoftiktok #coparenting #toddlersoftiktok #bedtimeroutine #dadsoftiktok",
+        "tiktok": "One parent gives in at bedtime, the other doesn’t, and the kid knows it. Four ways to get on the same page. Early access at {link}.\n\n#parentsoftiktok #coparenting #toddlersoftiktok #bedtimeroutine #dadsoftiktok",
         "instagram": "One parent gives in at bedtime, the other doesn’t, and the kid notices. Four ways to get on the same page:\n\n1. Agree on one thing first\n2. Use the same words\n3. Decide before, not during\n4. Back each other up, then talk later\n\nThen write it down, so the plan survives a tired Tuesday.\n\nCache keeps one shared plan for you and your partner. Early access link in bio.\n\n#coparenting #bedtimeroutine #parentingtips #toddlerlife #dadlife",
-        "pinned": "How do you and your partner split bedtime? Cache waitlist: meetcache.com"
+        "pinned": "How do you and your partner split bedtime? Cache waitlist: {link}"
       }
     },
     {
@@ -162,9 +163,9 @@
         { "type": "cta", "title": "Want early access?" }
       ],
       "captions": {
-        "tiktok": "Dad building a parenting app here. What would you want it to remember about your kid? I’m reading every comment.\n\n#dadsoftiktok #parentsoftiktok #buildinpublic #coparenting",
+        "tiktok": "Dad building a parenting app here. What would you want it to remember about your kid? I’m reading every comment. Early access at {link}.\n\n#dadsoftiktok #parentsoftiktok #buildinpublic #coparenting",
         "instagram": "I’m Joe, a dad of one with another on the way and no family nearby. I’m building Cache: parenting help that remembers what works for your kid, shared with your partner, so you both work from the same plan.\n\nToday it can remember things like routines, what helps, what makes things harder, and how you like advice. What would you want it to remember? Tell me in the comments, I read every one.\n\nEarly access link in bio.\n\n#dadlife #buildinpublic #parenting #coparenting",
-        "pinned": "Early access waitlist: meetcache.com"
+        "pinned": "Early access waitlist: {link}"
       }
     }
   ]

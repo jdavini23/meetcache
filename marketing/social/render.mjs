@@ -13,7 +13,11 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const outDir = join(here, 'out');
-const { domain, posts } = JSON.parse(readFileSync(join(here, 'posts.json'), 'utf8'));
+const { domain, links = {}, posts } = JSON.parse(readFileSync(join(here, 'posts.json'), 'utf8'));
+// Each platform gets its own short link (meetcache.com/tiktok) so signups are
+// attributed even when the link is typed in. Captions use {link} for it.
+const linkFor = (format) => links[format] ?? domain;
+const fillLink = (text, format) => text.replaceAll('{link}', linkFor(format));
 // The C. app icon sits beside the wordmark: ink tile on light slides, cream tile on dark ones.
 const svgUri = (file) => `data:image/svg+xml;base64,${readFileSync(join(here, '../../public', file)).toString('base64')}`;
 const brandIcon = { light: svgUri('logo-tile-dark.svg'), dark: svgUri('favicon.svg') };
@@ -112,18 +116,18 @@ const slideBody = {
     <div class="bubble" style="margin-top:44px;align-self:flex-end;background:var(--white);border:2px solid rgba(43,38,34,.08);border-bottom-right-radius:10px">${escapeHtml(s.parent)}</div>
     <div class="bubble" style="margin-top:22px;background:#eef0ea;border:2px solid rgba(109,125,99,.18);border-bottom-left-radius:10px"><div class="label" style="color:var(--sage);opacity:1">Cache</div>${escapeHtml(s.reply)}</div>
     ${s.note ? `<p style="font-size:24px;opacity:.45;margin-top:22px">${escapeHtml(s.note)}</p>` : ''}`,
-  cta: (s) => `
+  cta: (s, link) => `
     <div style="margin-block:auto">
       ${s.quote ? `<p style="font-family:Fraunces,Georgia,serif;font-size:56px;line-height:1.3;margin-bottom:80px">${escapeHtml(s.quote)}</p>` : ''}
       <h1 style="font-size:88px">${rich(s.title)}</h1>
       ${s.body ? `<p class="body" style="margin-top:32px">${rich(s.body)}</p>` : ''}
       <p style="font-size:32px;opacity:.65;margin-top:60px">Join the waitlist at</p>
-      <div style="margin-top:18px"><span class="cta">${escapeHtml(domain)}</span></div>
+      <div style="margin-top:18px"><span class="cta">${escapeHtml(link)}</span></div>
       <p style="font-size:28px;opacity:.6;margin-top:28px">Email only. Invites go out as spots open.</p>
     </div>`,
 };
 
-function postHtml(post, f) {
+function postHtml(post, f, link) {
   const total = post.slides.length;
   const slides = post.slides.map((s, i) => {
     const theme = s.theme ?? 'light';
@@ -131,7 +135,7 @@ function postHtml(post, f) {
     if (!render) throw new Error(`${post.id}: unknown slide type "${s.type}"`);
     return `<section class="slide ${theme}" id="s${i + 1}">${blobs(theme, i)}
       <div class="bar"><span class="brand"><img src="${brandIcon[theme === 'dark' ? 'dark' : 'light']}" alt=""><span>Cache<i>.</i></span></span><div class="dots">${Array.from({ length: total }, (_, k) => `<span class="${k === i ? 'on' : ''}"></span>`).join('')}</div></div>
-      <div class="content">${render(s)}</div></section>`;
+      <div class="content">${render(s, link)}</div></section>`;
   }).join('');
   return `<!doctype html><html><head><meta charset="utf-8">
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..900;1,9..144,300..900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -149,7 +153,7 @@ for (const [name, f] of Object.entries(formats)) {
   for (const post of selected) {
     const dir = join(outDir, name, post.id);
     mkdirSync(dir, { recursive: true });
-    await page.setContent(postHtml(post, f), { waitUntil: 'networkidle' });
+    await page.setContent(postHtml(post, f, linkFor(name)), { waitUntil: 'networkidle' });
     await page.evaluate(() => document.fonts.ready);
     const fonts = await page.evaluate(() => [...document.fonts].filter((x) => x.status === 'loaded').map((x) => x.family));
     if (!fonts.includes('Fraunces') || !fonts.includes('Inter')) problems.push(`${name}/${post.id}: brand fonts did not load`);
@@ -182,9 +186,10 @@ await browser.close();
 
 const captions = selected.map((p) => [
   `## ${p.id}: ${p.title} (${p.suggestedDay})`, '',
-  '### TikTok', '', p.captions.tiktok, '',
-  '### Instagram', '', p.captions.instagram, '',
-  '### Pinned comment', '', p.captions.pinned, '',
+  '### TikTok', '', fillLink(p.captions.tiktok, 'tiktok'), '',
+  '### TikTok pinned comment', '', fillLink(p.captions.pinned, 'tiktok'), '',
+  '### Instagram', '', fillLink(p.captions.instagram, 'instagram'), '',
+  '### Instagram pinned comment', '', fillLink(p.captions.pinned, 'instagram'), '',
 ].join('\n')).join('\n');
 writeFileSync(join(outDir, 'captions.md'), `# Cache social posts\n\n${captions}`);
 
