@@ -1,10 +1,12 @@
 import type express from 'express';
 import * as Sentry from '@sentry/node';
 import { cancelCustomerSubscriptions, findHouseholdBilling, stopRenewalIfPayerLeft } from '../billing.js';
-import { partnerInviteEmail } from '../email.js';
+import { partnerInviteEmail, sendEmail } from '../email.js';
 import { createInviteToken, emailPattern, findHouseholdId, hashInviteToken, inviteTokenPattern } from '../household.js';
+import { databaseErrorCode } from '../errors.js';
 import { getAuthenticatedUser, logEvent, sendError, uuidPattern } from '../http.js';
 import type { AppContext } from '../types.js';
+import { DEFAULT_APP_URL, DEFAULT_INVITE_FROM } from '../config.js';
 
 const acceptErrors: Record<string, [number, string]> = {
   invite_not_found: [404, 'This invite link is no longer valid. Ask your partner to send a new one.'],
@@ -14,10 +16,6 @@ const acceptErrors: Record<string, [number, string]> = {
   already_in_family: [409, 'You already share Cache with someone. Remove them before joining another family.'],
   has_own_family: [409, 'You already set up a child profile. Joining will replace it, along with your chat.'],
 };
-
-function databaseErrorCode(error: { message?: string } | null | undefined, codes: string[]) {
-  return codes.find((code) => error?.message?.includes(code));
-}
 
 export function registerHouseholdRoutes(app: express.Express, { supabase, waitlistAlert, billing }: AppContext) {
   app.get('/api/household', async (request, response) => {
@@ -66,7 +64,7 @@ export function registerHouseholdRoutes(app: express.Express, { supabase, waitli
     if (email === ownEmail) return sendError(response, 400, 'Enter your partner’s email address, not your own.');
 
     const { token, tokenHash } = createInviteToken();
-    const appUrl = (waitlistAlert.appUrl ?? 'https://www.meetcache.com').replace(/\/$/, '');
+    const appUrl = (waitlistAlert.appUrl ?? DEFAULT_APP_URL).replace(/\/$/, '');
     const inviteUrl = `${appUrl}/app?email=${encodeURIComponent(email)}&invite=${token}`;
 
     let invite: { id: string; email: string; expires_at: string };
@@ -92,27 +90,11 @@ export function registerHouseholdRoutes(app: express.Express, { supabase, waitli
 
     // The link is also returned so the parent can text it; email is a convenience.
     let emailSent = false;
-    const { resendApiKey, inviteFrom = 'Cache <hello@meetcache.com>', inviteReplyTo, fetchImpl = fetch } = waitlistAlert;
+    const { resendApiKey, inviteFrom = DEFAULT_INVITE_FROM, inviteReplyTo, fetchImpl = fetch } = waitlistAlert;
     if (resendApiKey) {
       const message = partnerInviteEmail({ inviteUrl, inviterEmail: ownEmail, childNickname });
       try {
-        const resendResponse = await fetchImpl('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${resendApiKey}`,
-            'Content-Type': 'application/json',
-            'Idempotency-Key': `partner-invite-${invite.id}`,
-          },
-          body: JSON.stringify({
-            from: inviteFrom,
-            to: [email],
-            subject: message.subject,
-            text: message.text,
-            html: message.html,
-            ...(inviteReplyTo ? { reply_to: inviteReplyTo } : {}),
-          }),
-        });
-        if (!resendResponse.ok) throw new Error(`Resend responded with ${resendResponse.status}`);
+        await sendEmail({ apiKey: resendApiKey, idempotencyKey: `partner-invite-${invite.id}`, from: inviteFrom, to: email, ...message, replyTo: inviteReplyTo, fetchImpl });
         emailSent = true;
       } catch (error) {
         Sentry.captureException(error, { tags: { event: 'partner_invite_email_failed' } });

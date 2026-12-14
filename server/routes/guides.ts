@@ -1,9 +1,11 @@
 import type express from 'express';
 import { createHash } from 'node:crypto';
 import * as Sentry from '@sentry/node';
+import { databaseErrorCode } from '../errors.js';
 import { createInviteToken, findHouseholdId, hashInviteToken, inviteTokenPattern } from '../household.js';
 import { getAuthenticatedUser, logEvent, sendError, uuidPattern } from '../http.js';
 import type { AppContext } from '../types.js';
+import { DEFAULT_APP_URL } from '../config.js';
 
 // Care guides: a parent shares a one-page, no-login guide to their child with a
 // grandparent, sitter or teacher. Parents manage guides here; recipients read
@@ -61,10 +63,6 @@ export function serializeGuide(guide: GuideRow, userId: string) {
     created_by_me: guide.user_id === userId,
     items,
   };
-}
-
-function databaseErrorCode(error: { message?: string } | null | undefined) {
-  return Object.keys(guideErrors).find((code) => error?.message?.includes(code));
 }
 
 function text(value: unknown, maxLength: number): string | null | undefined {
@@ -134,7 +132,7 @@ function clientIp(request: express.Request) {
 }
 
 function guideUrl(appUrl: string | undefined, token: string) {
-  return `${(appUrl ?? 'https://www.meetcache.com').replace(/\/$/, '')}/g/${token}`;
+  return `${(appUrl ?? DEFAULT_APP_URL).replace(/\/$/, '')}/g/${token}`;
 }
 
 export function registerGuidesRoutes(app: express.Express, { supabase, waitlistAlert }: AppContext) {
@@ -180,7 +178,7 @@ export function registerGuidesRoutes(app: express.Express, { supabase, waitlistA
         p_basics: input.basics ?? {},
         p_items: input.items ?? [],
       });
-      const code = databaseErrorCode(error);
+      const code = databaseErrorCode(error, Object.keys(guideErrors));
       if (code) return sendError(response, guideErrors[code][0], guideErrors[code][1], code);
       if (error || !guideId) throw error ?? new Error('The guide was not created.');
 
@@ -218,7 +216,7 @@ export function registerGuidesRoutes(app: express.Express, { supabase, waitlistA
         p_expires_at: input?.expiresAt ?? null,
         p_revoke: revoke,
       });
-      const code = databaseErrorCode(error);
+      const code = databaseErrorCode(error, Object.keys(guideErrors));
       if (code) return sendError(response, guideErrors[code][0], guideErrors[code][1], code);
       if (error) throw error;
 
@@ -244,7 +242,7 @@ export function registerGuidesRoutes(app: express.Express, { supabase, waitlistA
 
     try {
       const { error } = await supabase.rpc('rotate_care_guide_link', { p_user_id: userId, p_guide_id: guideId, p_token_hash: tokenHash });
-      const code = databaseErrorCode(error);
+      const code = databaseErrorCode(error, Object.keys(guideErrors));
       if (code) return sendError(response, guideErrors[code][0], guideErrors[code][1], code);
       if (error) throw error;
 

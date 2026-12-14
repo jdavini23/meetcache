@@ -1,9 +1,10 @@
 import type express from 'express';
 import * as Sentry from '@sentry/node';
 import { secretsMatch } from '../errors.js';
-import { waitlistAlertEmail, waitlistInviteEmail } from '../email.js';
+import { sendEmail, waitlistAlertEmail, waitlistInviteEmail } from '../email.js';
 import { logEvent, optionalText, sendError } from '../http.js';
 import type { AppContext } from '../types.js';
+import { DEFAULT_APP_URL, DEFAULT_INVITE_FROM } from '../config.js';
 
 export function registerWebhooksRoutes(app: express.Express, { supabase, waitlistAlert }: AppContext) {
   // Called by the Supabase waitlist trigger (pg_net) after each signup.
@@ -34,16 +35,7 @@ export function registerWebhooksRoutes(app: express.Express, { supabase, waitlis
     });
 
     try {
-      const resendResponse = await fetchImpl('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${resendApiKey}`,
-          'Content-Type': 'application/json',
-          'Idempotency-Key': `waitlist-signup-${email}`,
-        },
-        body: JSON.stringify({ from, to: [to], subject: message.subject, text: message.text }),
-      });
-      if (!resendResponse.ok) throw new Error(`Resend responded with ${resendResponse.status}`);
+      await sendEmail({ apiKey: resendApiKey, idempotencyKey: `waitlist-signup-${email}`, from, to, subject: message.subject, text: message.text, fetchImpl });
       logEvent('waitlist_alert_sent', requestId);
       return response.status(202).json({ status: 'sent' });
     } catch (error) {
@@ -59,9 +51,9 @@ export function registerWebhooksRoutes(app: express.Express, { supabase, waitlis
     const {
       secret,
       resendApiKey,
-      inviteFrom = 'Cache <hello@meetcache.com>',
+      inviteFrom = DEFAULT_INVITE_FROM,
       inviteReplyTo,
-      appUrl = 'https://www.meetcache.com',
+      appUrl = DEFAULT_APP_URL,
       fetchImpl = fetch,
     } = waitlistAlert;
     if (!secret || !resendApiKey) return sendError(response, 503, 'Waitlist invites are not configured.');
@@ -72,23 +64,7 @@ export function registerWebhooksRoutes(app: express.Express, { supabase, waitlis
 
     const message = waitlistInviteEmail(email, appUrl);
     try {
-      const resendResponse = await fetchImpl('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${resendApiKey}`,
-          'Content-Type': 'application/json',
-          'Idempotency-Key': `waitlist-invite-${email}`,
-        },
-        body: JSON.stringify({
-          from: inviteFrom,
-          to: [email],
-          subject: message.subject,
-          text: message.text,
-          html: message.html,
-          ...(inviteReplyTo ? { reply_to: inviteReplyTo } : {}),
-        }),
-      });
-      if (!resendResponse.ok) throw new Error(`Resend responded with ${resendResponse.status}`);
+      await sendEmail({ apiKey: resendApiKey, idempotencyKey: `waitlist-invite-${email}`, from: inviteFrom, to: email, ...message, replyTo: inviteReplyTo, fetchImpl });
     } catch (error) {
       logEvent('waitlist_invite_failed', requestId);
       Sentry.captureException(error, { tags: { event: 'waitlist_invite_failed' } });

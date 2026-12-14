@@ -4,6 +4,7 @@ import type { ChildMemory, ChildProfile } from '../lib/types';
 import { guideStatus, type CareGuide } from '../lib/guides';
 import GuideBuilder, { type GuideSaveInput, type GuideSaveResult } from './GuideBuilder';
 import GuideLinkShare from './GuideLinkShare';
+import { readApiError } from '../lib/apiError';
 
 export interface GuidesPanelProps {
   instance: 'desktop' | 'mobile';
@@ -29,11 +30,6 @@ function opensLine(guide: CareGuide) {
   return `Opened ${guide.open_count} time${guide.open_count === 1 ? '' : 's'}, last ${shortDate(guide.last_opened_at)}`;
 }
 
-async function readError(response: Response, fallback: string) {
-  const body = await response.json().catch(() => null);
-  return typeof body?.error === 'string' ? body.error : fallback;
-}
-
 // The parent's list of care guides shared with grandparents, sitters and teachers.
 export default function GuidesPanel({ instance, accessToken, profile, memories }: GuidesPanelProps) {
   const [guides, setGuides] = useState<CareGuide[]>([]);
@@ -51,7 +47,7 @@ export default function GuidesPanel({ instance, accessToken, profile, memories }
     setError('');
     try {
       const response = await fetch('/api/guides', { headers: { Authorization: `Bearer ${accessToken}` } });
-      if (!response.ok) throw new Error(await readError(response, 'Cache could not load your guides right now.'));
+      if (!response.ok) throw new Error((await readApiError(response, 'Cache could not load your guides right now.')).message);
       const body = await response.json();
       setGuides(Array.isArray(body?.guides) ? body.guides : []);
     } catch (loadError) {
@@ -71,7 +67,7 @@ export default function GuidesPanel({ instance, accessToken, profile, memories }
         headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
       });
-      if (!response.ok) return { error: await readError(response, 'Cache could not save the guide right now.') };
+      if (!response.ok) return { error: (await readApiError(response, 'Cache could not save the guide right now.')).message };
       const body = await response.json();
       if (body?.guide) {
         setGuides((current) => existing
@@ -93,7 +89,7 @@ export default function GuidesPanel({ instance, accessToken, profile, memories }
         headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ revoked: true }),
       });
-      if (!response.ok) throw new Error(await readError(response, 'Cache could not turn off the guide right now.'));
+      if (!response.ok) throw new Error((await readApiError(response, 'Cache could not turn off the guide right now.')).message);
       const body = await response.json();
       setGuides((current) => current.map((item) => item.id === guide.id ? body.guide ?? { ...item, revoked_at: new Date().toISOString() } : item));
       setConfirming(null);
@@ -110,7 +106,7 @@ export default function GuidesPanel({ instance, accessToken, profile, memories }
     setActionError('');
     try {
       const response = await fetch(`/api/guides/${guide.id}/link`, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` } });
-      if (!response.ok) throw new Error(await readError(response, 'Cache could not make a new link right now.'));
+      if (!response.ok) throw new Error((await readApiError(response, 'Cache could not make a new link right now.')).message);
       const body = await response.json();
       if (body?.guide) setGuides((current) => current.map((item) => item.id === guide.id ? body.guide : item));
       if (typeof body?.guideUrl === 'string') setNewLink({ id: guide.id, url: body.guideUrl });
@@ -125,10 +121,10 @@ export default function GuidesPanel({ instance, accessToken, profile, memories }
   return <section className="mt-7 border-t border-ink/10 pt-6" aria-labelledby={titleId}>
     <h3 id={titleId} className="flex items-center gap-2 font-serif text-xl"><BookOpen className="size-4 text-sage" aria-hidden="true" />Care guides</h3>
     <p className="mt-2 text-sm leading-relaxed text-ink/70">Send a grandparent or sitter a one-page guide to {profile.nickname}. You pick every line; they don’t need an account.</p>
-    <button type="button" onClick={() => setEditing('new')} className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-sage px-3 py-2 text-xs font-semibold text-white transition hover:bg-ink"><Plus className="size-3.5" />Share a guide</button>
+    <button type="button" onClick={() => setEditing('new')} className="app-button-small mt-3"><Plus className="size-3.5" />Share a guide</button>
 
     {loading && <p className="mt-3 flex items-center gap-2 text-xs text-ink/60" role="status"><Loader2 className="size-3.5 animate-spin" />Loading your guides…</p>}
-    {!loading && error && <div className="mt-3 rounded-xl border border-red-700/15 bg-red-50 p-3 text-xs text-red-800" role="alert"><p>{error}</p><button type="button" onClick={() => void load()} className="mt-2 font-semibold underline underline-offset-2">Try again</button></div>}
+    {!loading && error && <div className="app-notice-error mt-3" role="alert"><p>{error}</p><button type="button" onClick={() => void load()} className="mt-2 font-semibold underline underline-offset-2">Try again</button></div>}
     {!loading && !error && guides.length > 0 && <ul className="mt-4 space-y-3">
       {guides.map((guide) => {
         const active = guideStatus(guide) === 'active';
@@ -140,8 +136,8 @@ export default function GuidesPanel({ instance, accessToken, profile, memories }
               ? `Turn off this link? ${guide.recipient_label} will see “This guide is no longer shared”.`
               : `Make a new link? The link ${guide.recipient_label} has now will stop working, so send them the new one.`}</p>
             <div className="mt-2 flex gap-2">
-              <button type="button" disabled={busyId === guide.id} onClick={() => void (confirming.action === 'off' ? turnOff(guide) : makeNewLink(guide))} className={`rounded-lg px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50 ${confirming.action === 'off' ? 'bg-red-700' : 'bg-sage'}`}>{busyId === guide.id ? 'Working…' : confirming.action === 'off' ? 'Turn off' : 'Make new link'}</button>
-              <button type="button" disabled={busyId === guide.id} onClick={() => setConfirming(null)} className="memory-suggestion-secondary">Cancel</button>
+              <button type="button" disabled={busyId === guide.id} onClick={() => void (confirming.action === 'off' ? turnOff(guide) : makeNewLink(guide))} className={confirming.action === 'off' ? 'app-button-small-danger' : 'app-button-small'}>{busyId === guide.id ? 'Working…' : confirming.action === 'off' ? 'Turn off' : 'Make new link'}</button>
+              <button type="button" disabled={busyId === guide.id} onClick={() => setConfirming(null)} className="app-button-small-secondary">Cancel</button>
             </div>
           </div>}
           {active && confirming?.id !== guide.id && <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs font-semibold">

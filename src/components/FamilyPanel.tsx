@@ -86,13 +86,13 @@ export default function FamilyPanel({ instance, nickname, household, loading, er
   return <section className="mt-7 border-t border-ink/10 pt-6" aria-labelledby={titleId}>
     <h3 id={titleId} className="flex items-center gap-2 font-serif text-xl"><Users className="size-4 text-sage" aria-hidden="true" />Parenting together</h3>
     {loading && <p className="mt-3 flex items-center gap-2 text-xs text-ink/60" role="status"><Loader2 className="size-3.5 animate-spin" />Loading your family…</p>}
-    {!loading && error && <div className="mt-3 rounded-xl border border-red-700/15 bg-red-50 p-3 text-xs text-red-800" role="alert"><p>{error}</p><button type="button" onClick={onRetry} className="mt-2 font-semibold underline underline-offset-2">Try again</button></div>}
+    {!loading && error && <div className="app-notice-error mt-3" role="alert"><p>{error}</p><button type="button" onClick={onRetry} className="mt-2 font-semibold underline underline-offset-2">Try again</button></div>}
     {!loading && !error && partner && <div className="mt-3 text-sm">
       <p className="leading-relaxed text-ink/70">You share {nickname}’s profile and saved memories with <span className="font-semibold text-ink">{partner.email ?? 'your partner'}</span>. Your chats stay private to each of you.</p>
       {confirmingRemove ? <div className="mt-3 rounded-xl border border-red-700/15 bg-red-50/60 p-3">
         <p className="text-xs font-semibold text-red-800">Remove {partner.email ?? 'your partner'}?</p>
         <p className="mt-1 text-xs leading-relaxed text-ink/70">They’ll lose access to {nickname}’s profile and memories, and their chat with Cache about {nickname} is deleted. Memories they saved stay with you.</p>
-        <div className="mt-3 flex gap-2"><button type="button" disabled={busy} onClick={() => void removePartner()} className="rounded-lg bg-red-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{busy ? 'Removing…' : 'Remove'}</button><button type="button" disabled={busy} onClick={() => setConfirmingRemove(false)} className="memory-suggestion-secondary">Cancel</button></div>
+        <div className="mt-3 flex gap-2"><button type="button" disabled={busy} onClick={() => void removePartner()} className="app-button-small-danger">{busy ? 'Removing…' : 'Remove'}</button><button type="button" disabled={busy} onClick={() => setConfirmingRemove(false)} className="app-button-small-secondary">Cancel</button></div>
       </div> : <button type="button" onClick={() => setConfirmingRemove(true)} className="mt-2 text-xs font-semibold text-ink/55 hover:text-red-800">Remove from family</button>}
     </div>}
     {!loading && !error && !partner && invite && <div className="mt-3 text-sm">
@@ -108,7 +108,7 @@ export default function FamilyPanel({ instance, nickname, household, loading, er
       <p className="text-sm leading-relaxed text-ink/70">Invite your partner so you both see {nickname}’s profile and what Cache remembers. Your chats stay private.</p>
       <label className="mt-3 block text-xs font-semibold text-ink" htmlFor={`${instance}-partner-email`}>Partner’s email</label>
       <input id={`${instance}-partner-email`} type="email" value={email} onChange={(event) => setEmail(event.target.value)} className="app-input mt-1" placeholder="partner@example.com" autoComplete="off" required />
-      <button type="submit" disabled={busy || !email.trim()} className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-sage px-3 py-2 text-xs font-semibold text-white transition hover:bg-ink disabled:opacity-50">{busy ? <Loader2 className="size-3.5 animate-spin" /> : <UserPlus className="size-3.5" />}{busy ? 'Sending…' : 'Send invite'}</button>
+      <button type="submit" disabled={busy || !email.trim()} className="app-button-small mt-2">{busy ? <Loader2 className="size-3.5 animate-spin" /> : <UserPlus className="size-3.5" />}{busy ? 'Sending…' : 'Send invite'}</button>
     </form>}
     {actionError && <p className="mt-2 text-xs font-medium text-red-700" role="alert">{actionError}</p>}
   </section>;

@@ -40,7 +40,7 @@ export default function GuideLinkShare({ url, inputId, nickname, senderName }: G
     <input id={inputId} readOnly value={url} onFocus={(event) => event.target.select()} className="app-input mt-3 text-xs" />
     <div className="mt-3 flex flex-wrap gap-2">
       <button type="button" onClick={() => void shareLink()} className="app-button"><Share2 className="size-4" />Share link</button>
-      <button type="button" onClick={() => void copyLink()} className="memory-suggestion-secondary inline-flex items-center gap-1.5">{copied ? <><Check className="size-3.5" />Copied</> : <><Copy className="size-3.5" />Copy link</>}</button>
+      <button type="button" onClick={() => void copyLink()} className="app-button-small-secondary">{copied ? <><Check className="size-3.5" />Copied</> : <><Copy className="size-3.5" />Copy link</>}</button>
     </div>
     {error && <p className="mt-2 text-xs font-medium text-red-700" role="alert">{error}</p>}
   </div>;

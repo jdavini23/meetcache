@@ -1,16 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Sparkles } from 'lucide-react';
 import { formatPrice, planSummary, yearlySavingsPercent, type BillingInterval, type BillingStatus } from '../lib/billing';
+import { readApiError } from '../lib/apiError';
 
 export interface PlanPanelProps {
   accessToken: string;
   // The parent just came back from Stripe Checkout, so refresh the plan from Stripe first.
   returnedFromCheckout?: boolean;
-}
-
-async function readError(response: Response, fallback: string) {
-  const body = await response.json().catch(() => null);
-  return typeof body?.error === 'string' ? body.error : fallback;
 }
 
 // The Family plan: one subscription for the family. Shows the plan, starts checkout,
@@ -29,7 +25,7 @@ export default function PlanPanel({ accessToken, returnedFromCheckout = false }:
         await fetch('/api/billing/sync', { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` } }).catch(() => undefined);
       }
       const response = await fetch('/api/billing', { headers: { Authorization: `Bearer ${accessToken}` } });
-      if (!response.ok) throw new Error(await readError(response, 'Cache could not load your plan right now.'));
+      if (!response.ok) throw new Error((await readApiError(response, 'Cache could not load your plan right now.')).message);
       setBilling(await response.json() as BillingStatus);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Cache could not load your plan right now.');
@@ -49,7 +45,7 @@ export default function PlanPanel({ accessToken, returnedFromCheckout = false }:
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
         body: JSON.stringify(body),
       });
-      if (!response.ok) throw new Error(await readError(response, 'Cache couldn’t open billing. Please try again.'));
+      if (!response.ok) throw new Error((await readApiError(response, 'Cache couldn’t open billing. Please try again.')).message);
       const { url } = await response.json() as { url?: string };
       if (!url) throw new Error('Cache couldn’t open billing. Please try again.');
       window.location.assign(url);
@@ -76,13 +72,13 @@ export default function PlanPanel({ accessToken, returnedFromCheckout = false }:
         {billing.prices?.month && <button type="button" disabled={busy !== null} onClick={() => void redirectTo('/api/billing/checkout', { interval: 'month' }, 'month')} className="app-button">
           {busy === 'month' && <Loader2 className="size-4 animate-spin" />}{trial} · {formatPrice(billing.prices.month)}/mo
         </button>}
-        {billing.prices?.year && <button type="button" disabled={busy !== null} onClick={() => void redirectTo('/api/billing/checkout', { interval: 'year' }, 'year')} className="inline-flex items-center justify-center gap-2 rounded-xl border border-ink/15 bg-paper px-5 py-3 text-sm font-semibold text-ink transition hover:bg-linen disabled:cursor-not-allowed disabled:opacity-50">
+        {billing.prices?.year && <button type="button" disabled={busy !== null} onClick={() => void redirectTo('/api/billing/checkout', { interval: 'year' }, 'year')} className="app-button-secondary">
           {busy === 'year' && <Loader2 className="size-4 animate-spin" />}{formatPrice(billing.prices.year)}/yr{savings > 0 ? ` (save ${savings}%)` : ''}
         </button>}
       </div>
       {billing.trialAvailable && <p className="mt-2 text-xs text-ink/55">You won’t be charged until the trial ends. Cancel any time.</p>}
     </>}
-    {!loading && isPlus && billing?.canManage && <button type="button" disabled={busy !== null} onClick={() => void redirectTo('/api/billing/portal', {}, 'portal')} className="mt-4 inline-flex items-center gap-2 rounded-xl border border-ink/15 bg-paper px-4 py-2.5 text-sm font-semibold text-ink transition hover:bg-linen disabled:opacity-50">
+    {!loading && isPlus && billing?.canManage && <button type="button" disabled={busy !== null} onClick={() => void redirectTo('/api/billing/portal', {}, 'portal')} className="app-button-secondary mt-4">
       {busy === 'portal' && <Loader2 className="size-4 animate-spin" />}Manage billing
     </button>}
     {error && <div className="mt-3 text-sm text-red-800" role="alert"><p>{error}</p>{!billing && <button type="button" onClick={() => void load()} className="mt-1 font-semibold underline underline-offset-2">Try again</button>}</div>}

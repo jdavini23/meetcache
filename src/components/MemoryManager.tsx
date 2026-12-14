@@ -98,7 +98,7 @@ export default function MemoryManager({ memories, limit, loading, error, instanc
       <span className="shrink-0 rounded-full bg-sage/10 px-2 py-1 text-[11px] font-semibold text-sage">{memories.length} of {limit}</span>
     </div>
     {loading && <p className="mt-4 flex items-center gap-2 text-xs text-ink/60" role="status"><Loader2 className="size-3.5 animate-spin" />Loading memories…</p>}
-    {!loading && error && <div className="mt-4 rounded-xl border border-red-700/15 bg-red-50 p-3 text-xs text-red-800" role="alert"><p>{error}</p><button type="button" onClick={onRetry} className="mt-2 font-semibold underline underline-offset-2">Try again</button></div>}
+    {!loading && error && <div className="app-notice-error mt-4" role="alert"><p>{error}</p><button type="button" onClick={onRetry} className="mt-2 font-semibold underline underline-offset-2">Try again</button></div>}
     {!loading && !error && memories.length === 0 && <p className="mt-4 rounded-xl border border-dashed border-sage/25 bg-sage/5 p-3 text-xs leading-relaxed text-ink/60">Nothing extra saved yet. Cache will suggest useful details after conversations, and nothing is saved without your approval.</p>}
     {!loading && !error && memories.length > 0 && <div className="mt-5 space-y-5">
       {(Object.keys(memoryTypeLabels) as MemoryType[]).map((type) => {
@@ -113,13 +113,13 @@ export default function MemoryManager({ memories, limit, loading, error, instanc
                 <textarea id={`${instance}-memory-edit-${memory.id}`} value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={MEMORY_CONTENT_MAX} className="app-input min-h-24 resize-y" autoFocus />
                 <span className="context-character-count" aria-live="polite">{draft.length} / {MEMORY_CONTENT_MAX}</span>
                 {actionError && <p className="mt-2 text-xs font-medium text-red-700" role="alert">{actionError}</p>}
-                <div className="mt-2 flex gap-2"><button type="button" disabled={saving || !draft.trim()} onClick={() => void saveMemory(memory.id)} className="memory-suggestion-save">{saving ? 'Saving…' : 'Save changes'}</button><button type="button" disabled={saving} onClick={cancel} className="memory-suggestion-secondary">Cancel</button></div>
+                <div className="mt-2 flex gap-2"><button type="button" disabled={saving || !draft.trim()} onClick={() => void saveMemory(memory.id)} className="app-button-small">{saving ? 'Saving…' : 'Save changes'}</button><button type="button" disabled={saving} onClick={cancel} className="app-button-small-secondary">Cancel</button></div>
               </> : deletingId === memory.id ? <>
                 <p className="text-xs font-semibold text-red-800">Remove this memory?</p>
                 <p className="mt-1 text-sm leading-relaxed text-ink/75">{memory.content}</p>
                 <p className="mt-1 text-xs leading-relaxed text-ink/65">Cache will not use it again. Past replies may still show that it was used.</p>
                 {actionError && <p className="mt-2 text-xs font-medium text-red-700" role="alert">{actionError}</p>}
-                <div className="mt-3 flex gap-2"><button type="button" disabled={saving} onClick={() => void removeMemory(memory.id)} className="rounded-lg bg-red-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">{saving ? 'Removing…' : 'Remove'}</button><button type="button" disabled={saving} onClick={cancel} className="memory-suggestion-secondary">Cancel</button></div>
+                <div className="mt-3 flex gap-2"><button type="button" disabled={saving} onClick={() => void removeMemory(memory.id)} className="app-button-small-danger">{saving ? 'Removing…' : 'Remove'}</button><button type="button" disabled={saving} onClick={cancel} className="app-button-small-secondary">Cancel</button></div>
               </> : <>
                 <p className="text-sm leading-relaxed text-ink/75">{memory.content}</p>
                 {hasPartner && memory.added_by_me === false && <p className="mt-1 text-[11px] font-medium text-ink/50">Added by your partner</p>}

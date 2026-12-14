@@ -6,7 +6,7 @@ Cache is a React 19 and TypeScript application with a Vite/Tailwind CSS 4 client
 
 ## Build, Test, and Development Commands
 
-- `npm install` installs dependencies; keep `package-lock.json` and `bun.lock` synchronized when dependencies change.
+- `npm install` installs dependencies. npm is the only package manager (CI and Vercel both install from `package-lock.json`); commit lockfile changes with dependency changes.
 - `npm run dev` starts Vite on port 3000 and exposes it on the local network.
 - `npm run dev:api` starts the Express API on port 3001; run it alongside `npm run dev` for local product work.
 - `npm run lint` runs TypeScript validation with `tsc --noEmit`.

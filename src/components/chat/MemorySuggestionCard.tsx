@@ -48,7 +48,7 @@ export default function MemorySuggestionCard({ suggestions, onResolve, onManage 
         </>}
       </div>)}
     </div>
-    {resolveError && <div className="mt-3 rounded-xl border border-red-700/15 bg-red-50 px-3 py-2.5 text-xs text-red-800" role="alert">
+    {resolveError && <div className="app-notice-error mt-3" role="alert">
       <p>{resolveError.message}</p>
       {resolveError.limitReached && <button type="button" onClick={onManage} className="mt-1.5 font-semibold underline underline-offset-2">Manage saved notes</button>}
     </div>}

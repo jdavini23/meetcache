@@ -2,8 +2,12 @@ import * as Sentry from '@sentry/node';
 import { ThinkingLevel } from '@google/genai';
 import type { WaitlistAlertConfig } from './types.js';
 
-export const required = (name: string) => {
-  const value = process.env[name];
+// Defaults used when APP_URL or WAITLIST_INVITE_FROM are not set.
+export const DEFAULT_APP_URL = 'https://www.meetcache.com';
+export const DEFAULT_INVITE_FROM = 'Cache <hello@meetcache.com>';
+
+export const required = (name: string, env: NodeJS.ProcessEnv = process.env) => {
+  const value = env[name];
   if (!value) throw new Error(`${name} must be configured.`);
   return value;
 };
