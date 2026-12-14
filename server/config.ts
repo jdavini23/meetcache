@@ -2,8 +2,8 @@ import * as Sentry from '@sentry/node';
 import { ThinkingLevel } from '@google/genai';
 import type { WaitlistAlertConfig } from './types.js';
 
-export const required = (name: string) => {
-  const value = process.env[name];
+export const required = (name: string, env: NodeJS.ProcessEnv = process.env) => {
+  const value = env[name];
   if (!value) throw new Error(`${name} must be configured.`);
   return value;
 };
