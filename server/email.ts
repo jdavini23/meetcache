@@ -88,7 +88,7 @@ export function waitlistInviteEmail(email: string, appUrl: string) {
     'Cache offers general parenting guidance and is not medical, mental-health, or emergency care.',
     '',
     'Thanks for waiting,',
-    'Joe, founder of Cache',
+    'Joe, a dad and the founder of Cache',
   ].join('\n');
   const safeEmail = escapeHtml(email);
   const safeUrl = escapeHtml(signInUrl);
@@ -100,7 +100,7 @@ export function waitlistInviteEmail(email: string, appUrl: string) {
       `Sign in with <strong style="color:#2b2622;">${safeEmail}</strong> and we’ll send you a secure link.`,
     ],
     button: { href: safeUrl, label: 'Open Cache' },
-    after: '<p style="margin-top:28px;margin-bottom:0;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:24px;color:#4a443f;">Thanks for waiting,<br>Joe, founder of Cache</p>',
+    after: '<p style="margin-top:28px;margin-bottom:0;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:24px;color:#4a443f;">Thanks for waiting,<br>Joe, a dad and the founder of Cache</p>',
   });
   return { subject, text, html, signInUrl };
 }
