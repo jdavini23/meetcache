@@ -1,7 +1,7 @@
 import type express from 'express';
 import * as Sentry from '@sentry/node';
 import { cancelCustomerSubscriptions, findHouseholdBilling, stopRenewalIfPayerLeft } from '../billing.js';
-import { partnerInviteEmail } from '../email.js';
+import { partnerInviteEmail, sendEmail } from '../email.js';
 import { createInviteToken, emailPattern, findHouseholdId, hashInviteToken, inviteTokenPattern } from '../household.js';
 import { getAuthenticatedUser, logEvent, sendError, uuidPattern } from '../http.js';
 import type { AppContext } from '../types.js';
@@ -96,23 +96,7 @@ export function registerHouseholdRoutes(app: express.Express, { supabase, waitli
     if (resendApiKey) {
       const message = partnerInviteEmail({ inviteUrl, inviterEmail: ownEmail, childNickname });
       try {
-        const resendResponse = await fetchImpl('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${resendApiKey}`,
-            'Content-Type': 'application/json',
-            'Idempotency-Key': `partner-invite-${invite.id}`,
-          },
-          body: JSON.stringify({
-            from: inviteFrom,
-            to: [email],
-            subject: message.subject,
-            text: message.text,
-            html: message.html,
-            ...(inviteReplyTo ? { reply_to: inviteReplyTo } : {}),
-          }),
-        });
-        if (!resendResponse.ok) throw new Error(`Resend responded with ${resendResponse.status}`);
+        await sendEmail({ apiKey: resendApiKey, idempotencyKey: `partner-invite-${invite.id}`, from: inviteFrom, to: email, ...message, replyTo: inviteReplyTo, fetchImpl });
         emailSent = true;
       } catch (error) {
         Sentry.captureException(error, { tags: { event: 'partner_invite_email_failed' } });

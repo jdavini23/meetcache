@@ -22,6 +22,32 @@ export function waitlistAlertEmail(signup: {
   };
 }
 
+type ResendEmail = {
+  apiKey: string;
+  idempotencyKey: string;
+  from: string;
+  to: string;
+  subject: string;
+  text: string;
+  html?: string;
+  replyTo?: string;
+  fetchImpl?: typeof fetch;
+};
+
+// Sends one email through Resend. Throws when Resend does not accept it.
+export async function sendEmail({ apiKey, idempotencyKey, from, to, subject, text, html, replyTo, fetchImpl = fetch }: ResendEmail) {
+  const response = await fetchImpl('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+      'Idempotency-Key': idempotencyKey,
+    },
+    body: JSON.stringify({ from, to: [to], subject, text, html, ...(replyTo ? { reply_to: replyTo } : {}) }),
+  });
+  if (!response.ok) throw new Error(`Resend responded with ${response.status}`);
+}
+
 export function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character] as string));
 }
