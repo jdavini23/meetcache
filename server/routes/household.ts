@@ -3,6 +3,7 @@ import * as Sentry from '@sentry/node';
 import { cancelCustomerSubscriptions, findHouseholdBilling, stopRenewalIfPayerLeft } from '../billing.js';
 import { partnerInviteEmail, sendEmail } from '../email.js';
 import { createInviteToken, emailPattern, findHouseholdId, hashInviteToken, inviteTokenPattern } from '../household.js';
+import { databaseErrorCode } from '../errors.js';
 import { getAuthenticatedUser, logEvent, sendError, uuidPattern } from '../http.js';
 import type { AppContext } from '../types.js';
 
@@ -14,10 +15,6 @@ const acceptErrors: Record<string, [number, string]> = {
   already_in_family: [409, 'You already share Cache with someone. Remove them before joining another family.'],
   has_own_family: [409, 'You already set up a child profile. Joining will replace it, along with your chat.'],
 };
-
-function databaseErrorCode(error: { message?: string } | null | undefined, codes: string[]) {
-  return codes.find((code) => error?.message?.includes(code));
-}
 
 export function registerHouseholdRoutes(app: express.Express, { supabase, waitlistAlert, billing }: AppContext) {
   app.get('/api/household', async (request, response) => {

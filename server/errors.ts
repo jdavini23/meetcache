@@ -91,3 +91,8 @@ export function secretsMatch(provided: string | undefined, expected: string) {
   const expectedBuffer = Buffer.from(expected);
   return providedBuffer.length === expectedBuffer.length && timingSafeEqual(providedBuffer, expectedBuffer);
 }
+
+// Supabase RPCs raise named errors (for example household_full); returns the first of codes found in the message.
+export function databaseErrorCode(error: { message?: string } | null | undefined, codes: string[]) {
+  return codes.find((code) => error?.message?.includes(code));
+}

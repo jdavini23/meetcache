@@ -4,6 +4,7 @@ import type { ChildMemory, ChildProfile } from '../lib/types';
 import { guideStatus, type CareGuide } from '../lib/guides';
 import GuideBuilder, { type GuideSaveInput, type GuideSaveResult } from './GuideBuilder';
 import GuideLinkShare from './GuideLinkShare';
+import { readApiError } from '../lib/apiError';
 
 export interface GuidesPanelProps {
   instance: 'desktop' | 'mobile';
@@ -29,11 +30,6 @@ function opensLine(guide: CareGuide) {
   return `Opened ${guide.open_count} time${guide.open_count === 1 ? '' : 's'}, last ${shortDate(guide.last_opened_at)}`;
 }
 
-async function readError(response: Response, fallback: string) {
-  const body = await response.json().catch(() => null);
-  return typeof body?.error === 'string' ? body.error : fallback;
-}
-
 // The parent's list of care guides shared with grandparents, sitters and teachers.
 export default function GuidesPanel({ instance, accessToken, profile, memories }: GuidesPanelProps) {
   const [guides, setGuides] = useState<CareGuide[]>([]);
@@ -51,7 +47,7 @@ export default function GuidesPanel({ instance, accessToken, profile, memories }
     setError('');
     try {
       const response = await fetch('/api/guides', { headers: { Authorization: `Bearer ${accessToken}` } });
-      if (!response.ok) throw new Error(await readError(response, 'Cache could not load your guides right now.'));
+      if (!response.ok) throw new Error((await readApiError(response, 'Cache could not load your guides right now.')).message);
       const body = await response.json();
       setGuides(Array.isArray(body?.guides) ? body.guides : []);
     } catch (loadError) {
@@ -71,7 +67,7 @@ export default function GuidesPanel({ instance, accessToken, profile, memories }
         headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
       });
-      if (!response.ok) return { error: await readError(response, 'Cache could not save the guide right now.') };
+      if (!response.ok) return { error: (await readApiError(response, 'Cache could not save the guide right now.')).message };
       const body = await response.json();
       if (body?.guide) {
         setGuides((current) => existing
@@ -93,7 +89,7 @@ export default function GuidesPanel({ instance, accessToken, profile, memories }
         headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ revoked: true }),
       });
-      if (!response.ok) throw new Error(await readError(response, 'Cache could not turn off the guide right now.'));
+      if (!response.ok) throw new Error((await readApiError(response, 'Cache could not turn off the guide right now.')).message);
       const body = await response.json();
       setGuides((current) => current.map((item) => item.id === guide.id ? body.guide ?? { ...item, revoked_at: new Date().toISOString() } : item));
       setConfirming(null);
@@ -110,7 +106,7 @@ export default function GuidesPanel({ instance, accessToken, profile, memories }
     setActionError('');
     try {
       const response = await fetch(`/api/guides/${guide.id}/link`, { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` } });
-      if (!response.ok) throw new Error(await readError(response, 'Cache could not make a new link right now.'));
+      if (!response.ok) throw new Error((await readApiError(response, 'Cache could not make a new link right now.')).message);
       const body = await response.json();
       if (body?.guide) setGuides((current) => current.map((item) => item.id === guide.id ? body.guide : item));
       if (typeof body?.guideUrl === 'string') setNewLink({ id: guide.id, url: body.guideUrl });

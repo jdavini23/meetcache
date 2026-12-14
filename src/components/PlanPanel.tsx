@@ -1,16 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Sparkles } from 'lucide-react';
 import { formatPrice, planSummary, yearlySavingsPercent, type BillingInterval, type BillingStatus } from '../lib/billing';
+import { readApiError } from '../lib/apiError';
 
 export interface PlanPanelProps {
   accessToken: string;
   // The parent just came back from Stripe Checkout, so refresh the plan from Stripe first.
   returnedFromCheckout?: boolean;
-}
-
-async function readError(response: Response, fallback: string) {
-  const body = await response.json().catch(() => null);
-  return typeof body?.error === 'string' ? body.error : fallback;
 }
 
 // The Family plan: one subscription for the family. Shows the plan, starts checkout,
@@ -29,7 +25,7 @@ export default function PlanPanel({ accessToken, returnedFromCheckout = false }:
         await fetch('/api/billing/sync', { method: 'POST', headers: { Authorization: `Bearer ${accessToken}` } }).catch(() => undefined);
       }
       const response = await fetch('/api/billing', { headers: { Authorization: `Bearer ${accessToken}` } });
-      if (!response.ok) throw new Error(await readError(response, 'Cache could not load your plan right now.'));
+      if (!response.ok) throw new Error((await readApiError(response, 'Cache could not load your plan right now.')).message);
       setBilling(await response.json() as BillingStatus);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : 'Cache could not load your plan right now.');
@@ -49,7 +45,7 @@ export default function PlanPanel({ accessToken, returnedFromCheckout = false }:
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
         body: JSON.stringify(body),
       });
-      if (!response.ok) throw new Error(await readError(response, 'Cache couldn’t open billing. Please try again.'));
+      if (!response.ok) throw new Error((await readApiError(response, 'Cache couldn’t open billing. Please try again.')).message);
       const { url } = await response.json() as { url?: string };
       if (!url) throw new Error('Cache couldn’t open billing. Please try again.');
       window.location.assign(url);

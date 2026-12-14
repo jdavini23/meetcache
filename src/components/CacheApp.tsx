@@ -17,6 +17,7 @@ import PlanPanel from './PlanPanel';
 import GuidesPanel from './GuidesPanel';
 import MemoryManager from './MemoryManager';
 import WaitlistForm from './WaitlistForm';
+import { readApiError } from '../lib/apiError';
 
 type AppState = 'loading' | 'signed-out' | 'onboarding' | 'ready' | 'error' | 'deleted';
 
@@ -683,7 +684,7 @@ export default function CacheApp() {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
         body: JSON.stringify({ email: partnerEmail }),
       });
-      if (!response.ok) return { error: (await readError(response, 'Cache could not send the invite right now.')).message };
+      if (!response.ok) return { error: (await readApiError(response, 'Cache could not send the invite right now.')).message };
       const body = await response.json() as { invite: Household['invite']; inviteUrl: string; emailSent: boolean };
       setHousehold((current) => current ? { ...current, invite: body.invite } : current);
       return { inviteUrl: body.inviteUrl, emailSent: body.emailSent };
@@ -696,7 +697,7 @@ export default function CacheApp() {
     if (!session) return 'Please sign in again to cancel the invite.';
     try {
       const response = await fetch('/api/household/invites', { method: 'DELETE', headers: { Authorization: `Bearer ${session.access_token}` } });
-      if (!response.ok) return (await readError(response, 'Cache could not cancel the invite right now.')).message;
+      if (!response.ok) return (await readApiError(response, 'Cache could not cancel the invite right now.')).message;
       setHousehold((current) => current ? { ...current, invite: null } : current);
       return null;
     } catch {
@@ -708,7 +709,7 @@ export default function CacheApp() {
     if (!session) return 'Please sign in again to change your family.';
     try {
       const response = await fetch(`/api/household/members/${memberId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${session.access_token}` } });
-      if (!response.ok) return (await readError(response, 'Cache could not remove them right now.')).message;
+      if (!response.ok) return (await readApiError(response, 'Cache could not remove them right now.')).message;
       setHousehold((current) => current ? { ...current, members: current.members.filter((member) => member.id !== memberId) } : current);
       return null;
     } catch {
@@ -725,7 +726,7 @@ export default function CacheApp() {
         body: JSON.stringify({ token, replaceOwnFamily }),
       });
       if (response.ok) return null;
-      return readError(response, 'Cache could not accept the invite right now.');
+      return readApiError(response, 'Cache could not accept the invite right now.');
     } catch {
       return { message: 'Cache could not accept the invite right now.', code: undefined };
     }
@@ -752,15 +753,6 @@ export default function CacheApp() {
     setInviteChoice(null);
   };
 
-  const readError = async (response: Response, fallback: string) => {
-    try {
-      const body = await response.json() as { error?: string; code?: string };
-      return { message: body.error ?? fallback, code: body.code };
-    } catch {
-      return { message: fallback, code: undefined };
-    }
-  };
-
   const updateMemory = async (memoryId: string, content: string) => {
     if (!session) return 'Please sign in again to update this memory.';
     try {
@@ -769,7 +761,7 @@ export default function CacheApp() {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
         body: JSON.stringify({ content }),
       });
-      if (!response.ok) return (await readError(response, 'Cache could not update that memory right now.')).message;
+      if (!response.ok) return (await readApiError(response, 'Cache could not update that memory right now.')).message;
       const body = await response.json() as { memory: ChildMemory };
       setMemories((current) => current.map((memory) => memory.id === memoryId ? body.memory : memory));
       return null;
@@ -786,7 +778,7 @@ export default function CacheApp() {
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
       // A 404 means it is already gone, which is what the parent asked for.
-      if (!response.ok && response.status !== 404) return (await readError(response, 'Cache could not remove that memory right now.')).message;
+      if (!response.ok && response.status !== 404) return (await readApiError(response, 'Cache could not remove that memory right now.')).message;
       setMemories((current) => current.filter((memory) => memory.id !== memoryId));
       return null;
     } catch {
@@ -1092,7 +1084,7 @@ export default function CacheApp() {
       });
       if (!response.ok) {
         // Keep the suggestion so the parent can retry, or make room and save it.
-        const { message, code } = await readError(response, 'Cache could not save that memory right now.');
+        const { message, code } = await readApiError(response, 'Cache could not save that memory right now.');
         return { message, limitReached: code === 'memory_limit_reached' };
       }
       setMemorySuggestions((current) => {
