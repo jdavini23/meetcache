@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { GoogleGenAI } from '@google/genai';
 import { billingFromEnv } from './billing.js';
-import { geminiThinkingLevelFromEnv, positiveInteger, required, waitlistAlertFromEnv } from './config.js';
+import { adminEmailsFromEnv, geminiThinkingLevelFromEnv, positiveInteger, required, waitlistAlertFromEnv } from './config.js';
 import type { AppDependencies } from './types.js';
 
 // Turns environment variables into createApp options. Shared by the local server
@@ -24,5 +24,6 @@ export function appOptionsFromEnv(env: NodeJS.ProcessEnv = process.env): AppDepe
     firstResponseTimeoutSeconds: positiveInteger(env.CHAT_FIRST_RESPONSE_TIMEOUT_SECONDS, 15),
     waitlistAlert: waitlistAlertFromEnv(env),
     billing: billingFromEnv(env),
+    adminEmails: adminEmailsFromEnv(env.ADMIN_EMAILS),
   };
 }

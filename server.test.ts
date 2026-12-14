@@ -10,6 +10,7 @@ vi.mock('@sentry/node', async (importOriginal) => {
   };
 });
 import {
+  adminEmailsFromEnv,
   createApp,
   initServerSentry,
   isContextSummaryRequest,
@@ -2505,5 +2506,113 @@ describe('Cache Plus billing', () => {
     expect(response.status).toBe(204);
     expect(stripe.subscriptions.cancel).toHaveBeenCalledTimes(1);
     expect(stripe.subscriptions.cancel).toHaveBeenCalledWith('sub_123');
+  });
+});
+
+describe('admin API', () => {
+  const adminUser = { id: 'admin-1', email: 'Founder@Example.com', email_confirmed_at: '2026-12-01T00:00:00Z' };
+
+  function adminApp({ user = adminUser, rpc = vi.fn(), adminEmails = ['founder@example.com'], billing }: { user?: Record<string, unknown> | null; rpc?: ReturnType<typeof vi.fn>; adminEmails?: string[]; billing?: unknown } = {}) {
+    const getUser = vi.fn().mockResolvedValue(user ? { data: { user }, error: null } : { data: { user: null }, error: new Error('bad token') });
+    const app = createApp({ ...dependencies(getUser), supabase: { auth: { getUser }, rpc }, adminEmails, billing } as never);
+    return { app, rpc, getUser };
+  }
+
+  it('answers 404 when ADMIN_EMAILS is empty, without checking the session', async () => {
+    const { app, getUser } = adminApp({ adminEmails: [] });
+    const response = await request(app).get('/api/admin/overview').set('Authorization', 'Bearer token');
+    expect(response.status).toBe(404);
+    expect(getUser).not.toHaveBeenCalled();
+  });
+
+  it('requires a session', async () => {
+    const { app } = adminApp();
+    expect((await request(app).get('/api/admin/overview')).status).toBe(401);
+  });
+
+  it('answers 404 to a signed-in parent who is not an admin', async () => {
+    const { app, rpc } = adminApp({ user: { id: 'parent-1', email: 'parent@example.com', email_confirmed_at: '2026-12-01T00:00:00Z' } });
+    const response = await request(app).get('/api/admin/overview').set('Authorization', 'Bearer token');
+    expect(response.status).toBe(404);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('answers 404 to an admin email that was never confirmed', async () => {
+    const { app, rpc } = adminApp({ user: { ...adminUser, email_confirmed_at: null } });
+    expect((await request(app).get('/api/admin/overview').set('Authorization', 'Bearer token')).status).toBe(404);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('returns the funnel and waitlist to an admin, uncached', async () => {
+    const rpc = vi.fn((name: string) => Promise.resolve(name === 'admin_funnel'
+      ? { data: { waitlist_signups: 3 }, error: null }
+      : { data: [{ email: 'new@example.com', access_granted_at: null }], error: null }));
+    const { app } = adminApp({ rpc });
+    const response = await request(app).get('/api/admin/overview').set('Authorization', 'Bearer token');
+    expect(response.status).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body).toEqual({ adminEmail: 'founder@example.com', funnel: { waitlist_signups: 3 }, waitlist: [{ email: 'new@example.com', access_granted_at: null }] });
+    expect(rpc).toHaveBeenCalledWith('admin_waitlist', { p_limit: 500 });
+  });
+
+  it('grants waitlist access and records who did it', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: 'granted', error: null });
+    const { app } = adminApp({ rpc });
+    const response = await request(app).post('/api/admin/waitlist/grant').set('Authorization', 'Bearer token').send({ email: ' New@Example.com ' });
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ status: 'granted' });
+    expect(rpc).toHaveBeenCalledWith('admin_grant_waitlist_access', { p_admin_email: 'founder@example.com', p_email: 'new@example.com' });
+  });
+
+  it('reports an email that is not on the waitlist', async () => {
+    const { app } = adminApp({ rpc: vi.fn().mockResolvedValue({ data: 'not_found', error: null }) });
+    const response = await request(app).post('/api/admin/waitlist/grant').set('Authorization', 'Bearer token').send({ email: 'nobody@example.com' });
+    expect(response.status).toBe(404);
+    expect(response.body.code).toBe('not_found');
+  });
+
+  it('rejects a grant without an email', async () => {
+    const { app, rpc } = adminApp();
+    expect((await request(app).post('/api/admin/waitlist/grant').set('Authorization', 'Bearer token').send({})).status).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('looks up a family by email', async () => {
+    const family = { email: 'mom@example.com', account: { created_at: '2026-12-01' }, waitlist: null, household: null };
+    const rpc = vi.fn().mockResolvedValue({ data: family, error: null });
+    const { app } = adminApp({ rpc });
+    const response = await request(app).get('/api/admin/family?email=Mom@Example.com').set('Authorization', 'Bearer token');
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ family });
+    expect(rpc).toHaveBeenCalledWith('admin_family_lookup', { p_admin_email: 'founder@example.com', p_email: 'mom@example.com' });
+  });
+
+  it('answers 404 when no one has that email', async () => {
+    const { app } = adminApp({ rpc: vi.fn().mockResolvedValue({ data: { email: 'x@example.com', account: null, waitlist: null }, error: null }) });
+    expect((await request(app).get('/api/admin/family?email=x@example.com').set('Authorization', 'Bearer token')).status).toBe(404);
+  });
+
+  it('passes the cap the app enforces to the usage query', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: { days: 7 }, error: null });
+    const { app } = adminApp({ rpc });
+    const response = await request(app).get('/api/admin/usage?days=7&includeInternal=true').set('Authorization', 'Bearer token');
+    expect(response.status).toBe(200);
+    expect(rpc).toHaveBeenCalledWith('admin_chat_usage', { p_days: 7, p_daily_cap: 100, p_include_internal: true });
+
+    const withBilling = adminApp({ rpc: vi.fn().mockResolvedValue({ data: {}, error: null }), billing: { freeDailyLimit: 10 } });
+    await request(withBilling.app).get('/api/admin/usage?days=500').set('Authorization', 'Bearer token');
+    expect(withBilling.rpc).toHaveBeenCalledWith('admin_chat_usage', { p_days: 90, p_daily_cap: 10, p_include_internal: false });
+  });
+
+  it('reports a database failure without leaking it', async () => {
+    const { app } = adminApp({ rpc: vi.fn().mockResolvedValue({ data: null, error: new Error('relation private.x does not exist') }) });
+    const response = await request(app).get('/api/admin/usage').set('Authorization', 'Bearer token');
+    expect(response.status).toBe(500);
+    expect(JSON.stringify(response.body)).not.toContain('private.x');
+  });
+
+  it('reads ADMIN_EMAILS as a lowercased list', () => {
+    expect(adminEmailsFromEnv(' Founder@Example.com, ,second@example.com,nope ')).toEqual(['founder@example.com', 'second@example.com']);
+    expect(adminEmailsFromEnv(undefined)).toEqual([]);
   });
 });

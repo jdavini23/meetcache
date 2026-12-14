@@ -16,9 +16,13 @@ import Pricing from './components/Pricing';
 import FAQ from './components/FAQ';
 import Testimonials from './components/Testimonials';
 import IntentPage from './components/IntentPage';
+import { lazy, Suspense } from 'react';
 import { guideTokenFromPath } from './lib/guides';
 import { intentPageFor } from './lib/intentPages';
 import { scrollToSignup } from './lib/scrollToSignup';
+
+// Founder-only, so it loads as its own chunk and never ships with the landing page.
+const AdminApp = lazy(() => import('./components/AdminApp'));
 
 interface AppProps {
   /** Set when rendering outside a browser, such as the build-time prerender. */
@@ -27,6 +31,7 @@ interface AppProps {
 
 export default function App({ pathname = window.location.pathname }: AppProps) {
   if (pathname.startsWith('/app')) return <CacheApp />;
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) return <Suspense fallback={<main className="app-shell" />}><AdminApp /></Suspense>;
   if (pathname === '/privacy') return <Privacy />;
   if (pathname.startsWith('/g/')) return <SharedGuide token={guideTokenFromPath(pathname)} />;
   const intentPage = intentPageFor(pathname);
