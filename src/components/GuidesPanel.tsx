@@ -121,10 +121,10 @@ export default function GuidesPanel({ instance, accessToken, profile, memories }
   return <section className="mt-7 border-t border-ink/10 pt-6" aria-labelledby={titleId}>
     <h3 id={titleId} className="flex items-center gap-2 font-serif text-xl"><BookOpen className="size-4 text-sage" aria-hidden="true" />Care guides</h3>
     <p className="mt-2 text-sm leading-relaxed text-ink/70">Send a grandparent or sitter a one-page guide to {profile.nickname}. You pick every line; they don’t need an account.</p>
-    <button type="button" onClick={() => setEditing('new')} className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-sage px-3 py-2 text-xs font-semibold text-white transition hover:bg-ink"><Plus className="size-3.5" />Share a guide</button>
+    <button type="button" onClick={() => setEditing('new')} className="app-button-small mt-3"><Plus className="size-3.5" />Share a guide</button>
 
     {loading && <p className="mt-3 flex items-center gap-2 text-xs text-ink/60" role="status"><Loader2 className="size-3.5 animate-spin" />Loading your guides…</p>}
-    {!loading && error && <div className="mt-3 rounded-xl border border-red-700/15 bg-red-50 p-3 text-xs text-red-800" role="alert"><p>{error}</p><button type="button" onClick={() => void load()} className="mt-2 font-semibold underline underline-offset-2">Try again</button></div>}
+    {!loading && error && <div className="app-notice-error mt-3" role="alert"><p>{error}</p><button type="button" onClick={() => void load()} className="mt-2 font-semibold underline underline-offset-2">Try again</button></div>}
     {!loading && !error && guides.length > 0 && <ul className="mt-4 space-y-3">
       {guides.map((guide) => {
         const active = guideStatus(guide) === 'active';
@@ -136,8 +136,8 @@ export default function GuidesPanel({ instance, accessToken, profile, memories }
               ? `Turn off this link? ${guide.recipient_label} will see “This guide is no longer shared”.`
               : `Make a new link? The link ${guide.recipient_label} has now will stop working, so send them the new one.`}</p>
             <div className="mt-2 flex gap-2">
-              <button type="button" disabled={busyId === guide.id} onClick={() => void (confirming.action === 'off' ? turnOff(guide) : makeNewLink(guide))} className={`rounded-lg px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50 ${confirming.action === 'off' ? 'bg-red-700' : 'bg-sage'}`}>{busyId === guide.id ? 'Working…' : confirming.action === 'off' ? 'Turn off' : 'Make new link'}</button>
-              <button type="button" disabled={busyId === guide.id} onClick={() => setConfirming(null)} className="memory-suggestion-secondary">Cancel</button>
+              <button type="button" disabled={busyId === guide.id} onClick={() => void (confirming.action === 'off' ? turnOff(guide) : makeNewLink(guide))} className={confirming.action === 'off' ? 'app-button-small-danger' : 'app-button-small'}>{busyId === guide.id ? 'Working…' : confirming.action === 'off' ? 'Turn off' : 'Make new link'}</button>
+              <button type="button" disabled={busyId === guide.id} onClick={() => setConfirming(null)} className="app-button-small-secondary">Cancel</button>
             </div>
           </div>}
           {active && confirming?.id !== guide.id && <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs font-semibold">

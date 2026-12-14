@@ -72,13 +72,13 @@ export default function PlanPanel({ accessToken, returnedFromCheckout = false }:
         {billing.prices?.month && <button type="button" disabled={busy !== null} onClick={() => void redirectTo('/api/billing/checkout', { interval: 'month' }, 'month')} className="app-button">
           {busy === 'month' && <Loader2 className="size-4 animate-spin" />}{trial} · {formatPrice(billing.prices.month)}/mo
         </button>}
-        {billing.prices?.year && <button type="button" disabled={busy !== null} onClick={() => void redirectTo('/api/billing/checkout', { interval: 'year' }, 'year')} className="inline-flex items-center justify-center gap-2 rounded-xl border border-ink/15 bg-paper px-5 py-3 text-sm font-semibold text-ink transition hover:bg-linen disabled:cursor-not-allowed disabled:opacity-50">
+        {billing.prices?.year && <button type="button" disabled={busy !== null} onClick={() => void redirectTo('/api/billing/checkout', { interval: 'year' }, 'year')} className="app-button-secondary">
           {busy === 'year' && <Loader2 className="size-4 animate-spin" />}{formatPrice(billing.prices.year)}/yr{savings > 0 ? ` (save ${savings}%)` : ''}
         </button>}
       </div>
       {billing.trialAvailable && <p className="mt-2 text-xs text-ink/55">You won’t be charged until the trial ends. Cancel any time.</p>}
     </>}
-    {!loading && isPlus && billing?.canManage && <button type="button" disabled={busy !== null} onClick={() => void redirectTo('/api/billing/portal', {}, 'portal')} className="mt-4 inline-flex items-center gap-2 rounded-xl border border-ink/15 bg-paper px-4 py-2.5 text-sm font-semibold text-ink transition hover:bg-linen disabled:opacity-50">
+    {!loading && isPlus && billing?.canManage && <button type="button" disabled={busy !== null} onClick={() => void redirectTo('/api/billing/portal', {}, 'portal')} className="app-button-secondary mt-4">
       {busy === 'portal' && <Loader2 className="size-4 animate-spin" />}Manage billing
     </button>}
     {error && <div className="mt-3 text-sm text-red-800" role="alert"><p>{error}</p>{!billing && <button type="button" onClick={() => void load()} className="mt-1 font-semibold underline underline-offset-2">Try again</button>}</div>}
