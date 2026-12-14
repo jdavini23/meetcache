@@ -40,7 +40,7 @@ export function waitlistInviteEmail(email: string, appUrl: string) {
     'Cache offers general parenting guidance and is not medical, mental-health, or emergency care.',
     '',
     'Thanks for waiting,',
-    'Joe, founder of Cache',
+    'Joe, a dad and the founder of Cache',
   ].join('\n');
   const safeEmail = escapeHtml(email);
   const safeUrl = escapeHtml(signInUrl);
@@ -56,7 +56,7 @@ export function waitlistInviteEmail(email: string, appUrl: string) {
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:28px;"><tr><td bgcolor="#c9603f" style="background-color:#c9603f;border-radius:12px;">
 <a href="${safeUrl}" style="display:inline-block;padding-top:14px;padding-bottom:14px;padding-left:24px;padding-right:24px;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:20px;color:#ffffff;font-weight:bold;text-decoration:none;">Open Cache</a>
 </td></tr></table>
-<p style="margin-top:28px;margin-bottom:0;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:24px;color:#4a443f;">Thanks for waiting,<br>Joe, founder of Cache</p>
+<p style="margin-top:28px;margin-bottom:0;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:24px;color:#4a443f;">Thanks for waiting,<br>Joe, a dad and the founder of Cache</p>
 <p style="margin-top:28px;margin-bottom:0;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;color:#8a837c;">Cache offers general parenting guidance and is not medical, mental-health, or emergency care.</p>
 </td></tr></table>
 </td></tr></table>

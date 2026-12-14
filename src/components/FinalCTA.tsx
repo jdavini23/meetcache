@@ -31,7 +31,7 @@ export default function FinalCTA() {
               id="final-cta-paragraph"
               className="font-sans text-sm sm:text-base text-cream/80 max-w-lg mb-10 leading-relaxed"
             >
-              Cache is free during the beta. Join the waitlist and we'll invite families as spots open. Bring your partner in once you're set up, and we'll ask what would make Cache most useful for your family.
+              Cache is free during the beta. Join the waitlist and we'll invite families as spots open. Bring your partner in once you're set up, and I'll ask what would make Cache more useful for your family.
             </p>
 
             <div 

@@ -239,7 +239,7 @@ export const INTENT_PAGES: IntentPage[] = [
     eyebrow: 'Cache vs ChatGPT',
     h1: 'Cache vs ChatGPT for parenting: which one fits your family?',
     intro: [
-      'Plenty of parents already ask ChatGPT or another AI chat about sleep, tantrums and picky eating. It can be genuinely useful. So it is fair to ask what a parenting-specific app adds.',
+      'Plenty of parents already ask ChatGPT or another AI chat about sleep, tantrums and picky eating. It can be really useful. So it is fair to ask what a parenting-specific app adds.',
       'The short answer: general AI chats are built to help with everything, and you set up the parenting part yourself. Cache is built for one job, remembering what works for your child and sharing it with your partner.'
     ],
     sections: [

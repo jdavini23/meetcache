@@ -24,7 +24,7 @@ export default function FounderNote() {
         </p>
         <blockquote className="relative -mt-6 sm:-mt-8">
           <p className="font-serif text-lg font-medium italic leading-relaxed tracking-tight text-ink sm:text-xl md:text-2xl md:leading-snug">
-            I'm Joe, a dad of one, with another on the way. We don't have family nearby, so it's my wife and me, all the time. Every time I asked an AI for parenting help, I had to start over and explain who my daughter is and what we'd already tried. I wanted one place that understood our family, that my wife and I could both use to parent together better. So I built Cache.
+            I'm Joe. Dad of one, with another on the way. We don't have family nearby, so it's my wife and me, every bedtime. Every time one of us asked an AI about our daughter, we started from zero: who she is, what we'd already tried. And we'd each get a different answer. So I built Cache, one place that knows our family and that we both use. Less time guessing. More time with her.
           </p>
         </blockquote>
         <div aria-hidden="true" className="relative mt-8 h-px w-12 bg-terracotta/50" />
