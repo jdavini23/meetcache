@@ -1,6 +1,0 @@
-{
-  "name": "Cache",
-  "description": "A passwordless AI parenting coach that remembers parent-provided child context across conversations.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

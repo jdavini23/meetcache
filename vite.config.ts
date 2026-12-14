@@ -9,9 +9,6 @@ export default defineConfig(() => {
       proxy: {
         '/api': 'http://localhost:3001',
       },
-      // AI Studio sets DISABLE_HMR to stop flicker during agent edits
-      hmr: process.env.DISABLE_HMR !== 'true',
-      watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },
     test: {
       environment: 'jsdom',
