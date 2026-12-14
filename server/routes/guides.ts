@@ -5,6 +5,7 @@ import { databaseErrorCode } from '../errors.js';
 import { createInviteToken, findHouseholdId, hashInviteToken, inviteTokenPattern } from '../household.js';
 import { getAuthenticatedUser, logEvent, sendError, uuidPattern } from '../http.js';
 import type { AppContext } from '../types.js';
+import { DEFAULT_APP_URL } from '../config.js';
 
 // Care guides: a parent shares a one-page, no-login guide to their child with a
 // grandparent, sitter or teacher. Parents manage guides here; recipients read
@@ -131,7 +132,7 @@ function clientIp(request: express.Request) {
 }
 
 function guideUrl(appUrl: string | undefined, token: string) {
-  return `${(appUrl ?? 'https://www.meetcache.com').replace(/\/$/, '')}/g/${token}`;
+  return `${(appUrl ?? DEFAULT_APP_URL).replace(/\/$/, '')}/g/${token}`;
 }
 
 export function registerGuidesRoutes(app: express.Express, { supabase, waitlistAlert }: AppContext) {

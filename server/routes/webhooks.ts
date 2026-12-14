@@ -4,6 +4,7 @@ import { secretsMatch } from '../errors.js';
 import { sendEmail, waitlistAlertEmail, waitlistInviteEmail } from '../email.js';
 import { logEvent, optionalText, sendError } from '../http.js';
 import type { AppContext } from '../types.js';
+import { DEFAULT_APP_URL, DEFAULT_INVITE_FROM } from '../config.js';
 
 export function registerWebhooksRoutes(app: express.Express, { supabase, waitlistAlert }: AppContext) {
   // Called by the Supabase waitlist trigger (pg_net) after each signup.
@@ -50,9 +51,9 @@ export function registerWebhooksRoutes(app: express.Express, { supabase, waitlis
     const {
       secret,
       resendApiKey,
-      inviteFrom = 'Cache <hello@meetcache.com>',
+      inviteFrom = DEFAULT_INVITE_FROM,
       inviteReplyTo,
-      appUrl = 'https://www.meetcache.com',
+      appUrl = DEFAULT_APP_URL,
       fetchImpl = fetch,
     } = waitlistAlert;
     if (!secret || !resendApiKey) return sendError(response, 503, 'Waitlist invites are not configured.');

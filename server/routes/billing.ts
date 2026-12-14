@@ -12,9 +12,8 @@ import {
 } from '../billing.js';
 import { findHouseholdId } from '../household.js';
 import { getAuthenticatedUser, logEvent, sendError } from '../http.js';
+import { DEFAULT_APP_URL } from '../config.js';
 import type { AppContext } from '../types.js';
-
-const DEFAULT_APP_URL = 'https://www.meetcache.com';
 
 // Checkout returns the parent to the site they started from: production, a Vercel
 // preview of this project, or local development. Anything else goes to APP_URL.

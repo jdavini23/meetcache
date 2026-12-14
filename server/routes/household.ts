@@ -6,6 +6,7 @@ import { createInviteToken, emailPattern, findHouseholdId, hashInviteToken, invi
 import { databaseErrorCode } from '../errors.js';
 import { getAuthenticatedUser, logEvent, sendError, uuidPattern } from '../http.js';
 import type { AppContext } from '../types.js';
+import { DEFAULT_APP_URL, DEFAULT_INVITE_FROM } from '../config.js';
 
 const acceptErrors: Record<string, [number, string]> = {
   invite_not_found: [404, 'This invite link is no longer valid. Ask your partner to send a new one.'],
@@ -63,7 +64,7 @@ export function registerHouseholdRoutes(app: express.Express, { supabase, waitli
     if (email === ownEmail) return sendError(response, 400, 'Enter your partner’s email address, not your own.');
 
     const { token, tokenHash } = createInviteToken();
-    const appUrl = (waitlistAlert.appUrl ?? 'https://www.meetcache.com').replace(/\/$/, '');
+    const appUrl = (waitlistAlert.appUrl ?? DEFAULT_APP_URL).replace(/\/$/, '');
     const inviteUrl = `${appUrl}/app?email=${encodeURIComponent(email)}&invite=${token}`;
 
     let invite: { id: string; email: string; expires_at: string };
@@ -89,7 +90,7 @@ export function registerHouseholdRoutes(app: express.Express, { supabase, waitli
 
     // The link is also returned so the parent can text it; email is a convenience.
     let emailSent = false;
-    const { resendApiKey, inviteFrom = 'Cache <hello@meetcache.com>', inviteReplyTo, fetchImpl = fetch } = waitlistAlert;
+    const { resendApiKey, inviteFrom = DEFAULT_INVITE_FROM, inviteReplyTo, fetchImpl = fetch } = waitlistAlert;
     if (resendApiKey) {
       const message = partnerInviteEmail({ inviteUrl, inviterEmail: ownEmail, childNickname });
       try {
