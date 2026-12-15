@@ -6,6 +6,7 @@ import { ThinkingLevel } from '@google/genai';
 import { initServerSentry } from './server/config.js';
 import { appOptionsFromEnv } from './server/env.js';
 import { logEvent } from './server/http.js';
+import { registerAdminRoutes } from './server/routes/admin.js';
 import { registerAccountRoutes } from './server/routes/account.js';
 import { registerBillingRoutes } from './server/routes/billing.js';
 import { registerChatRoutes } from './server/routes/chat.js';
@@ -17,7 +18,7 @@ import { registerWebhooksRoutes } from './server/routes/webhooks.js';
 import type { AppDependencies } from './server/types.js';
 
 // Public surface used by the Vercel function (api/index.ts) and the tests.
-export { geminiThinkingLevelFromEnv, initServerSentry, waitlistAlertFromEnv } from './server/config.js';
+export { adminEmailsFromEnv, geminiThinkingLevelFromEnv, initServerSentry, waitlistAlertFromEnv } from './server/config.js';
 export { partnerInviteEmail, waitlistAlertEmail, waitlistInviteEmail } from './server/email.js';
 export { billingFromEnv } from './server/billing.js';
 export { appOptionsFromEnv } from './server/env.js';
@@ -46,6 +47,7 @@ export function createApp({
   firstResponseTimeoutSeconds = 15,
   waitlistAlert = {},
   billing,
+  adminEmails = [],
 }: AppDependencies) {
   const context = {
     supabase,
@@ -62,6 +64,7 @@ export function createApp({
     firstResponseTimeoutSeconds,
     waitlistAlert,
     billing,
+    adminEmails,
   };
   const app = express();
   // Don't advertise the framework in every response.
@@ -86,6 +89,7 @@ export function createApp({
   registerBillingRoutes(app, context);
   registerGuidesRoutes(app, context);
   registerChatRoutes(app, context);
+  registerAdminRoutes(app, context);
 
   return app;
 }

@@ -68,3 +68,11 @@ export function waitlistAlertFromEnv(env: NodeJS.ProcessEnv = process.env): Wait
     appUrl: env.APP_URL || undefined,
   };
 }
+
+// ADMIN_EMAILS: comma-separated emails allowed into /admin. Empty turns the admin API off.
+export function adminEmailsFromEnv(value: string | undefined): string[] {
+  return (value ?? '')
+    .split(',')
+    .map((email) => email.trim().toLowerCase())
+    .filter((email) => email.includes('@'));
+}

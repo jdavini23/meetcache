@@ -37,6 +37,8 @@ export type AppDependencies = {
   waitlistAlert?: WaitlistAlertConfig;
   // Stripe billing for the Family plan. Absent means billing is off: no free cap, no paywall.
   billing?: BillingConfig;
+  // Lowercased emails allowed to use /admin (ADMIN_EMAILS). Empty means the admin API answers 404.
+  adminEmails?: string[];
 };
 
 export type StoredMessage = {
