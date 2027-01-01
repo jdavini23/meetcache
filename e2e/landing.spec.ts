@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('the landing page exposes the early-access signup flow', async ({ page }) => {
   await page.goto('/');
 
-  await expect(page.getByRole('heading', { level: 1, name: 'Parent from the same page.' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'A shared parenting app that remembers your child.' })).toBeVisible();
   await expect(page).toHaveTitle('Cache | The parenting app you share with your partner');
   await expect(page.locator('#nav-cta-button')).toHaveText(/join the waitlist/i);
   await expect(page.getByPlaceholder('your@email.com').first()).toBeVisible();
